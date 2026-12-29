@@ -48,3 +48,7 @@ What works for agents: one named area or kind of owner, one clear opinion, one r
 - In the studio's own words the helper is called "tinybiscotti", in lower case, never Claude. Code names such as `window.claude` stay.
 - After every change to how videos are edited, show the owner a before and after made from their own test video: the original, the studio before the change, and the studio after it, playing in step. `test/compare.mjs` makes them. The test video is saved in the live studio (its one video asset), never in this repo. It is another agency's reel, so it is for private comparison only. Say plainly what got better and what is still weaker than the original.
 - Use HyperFrames (`npx hyperframes`), ffmpeg and yt-dlp when working on My studio: HyperFrames to compose and render demo videos, ffmpeg to inspect and convert, yt-dlp to fetch a reference the owner links to, for study only. They are working tools: install them outside this repo, and never ship downloaded footage.
+
+## Reference videos
+- When the user uploads or links a video as a good example, use the `reference-breakdown` skill (`.claude/skills/`): break down the hook and storyline, then give three ideas for property agents.
+- Other skills to reach for: `ffmpeg-skill` (cuts, sound, exports), `shorts` (long video into short clips), `ghost-editor` (talking to camera reels). Our own rules win over theirs: no cropping or zooming, storyboard first, three versions, and never post anything.
