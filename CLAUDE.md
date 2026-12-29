@@ -62,3 +62,4 @@ What works for agents: one named area or kind of owner, one clear opinion, one r
 ## Style someone chose
 - Captions use the `duo` look ("Clean"): big close-set lines in warm white, the selling phrase on its own line in see-through teal, words that grow in as they're said and leave from the left. It copies the caption style of their favourite reel, so keep it the default everywhere.
 - Photos in one group (orbit, wall, folder) are all different. `variety.js` drops look-alikes and fills the gaps with other photos, then stills of the rooms from the video. Show fewer cards rather than repeat one.
+- No shadow, glow or blur behind `duo` captions: they asked for it gone. On very bright pictures the white words turn dark instead. When the studio's captions replace the video's own, nothing of the old words may show, coloured lines included.
