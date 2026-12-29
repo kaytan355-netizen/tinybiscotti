@@ -24,16 +24,32 @@ const RULES = BOOK.map(([level, kind, p]) => ({ level, kind, re: compile(p) }));
 const HYPE = /^(?:(?:a|an|the|this|very|so|really|absolutely|truly|and)\s+)*(?:hidden gem|gem|stunning|gorgeous|beautiful(?:ly)?|spectacular|amazing|incredible|lovely|breath ?taking|luxur(?:y|ious)|exquisite|dream home|must see|unbelievable|perfect|excellent location|good location|nice|wow|thoughtfully(?: created)?|\s)+$/i;
 export const isHype = (t) => HYPE.test(String(t).replace(/[*.,!?]/g, "").trim());
 const bare = (w) => w.replace(/\*/g, "");
+// "Welcome to Maple Gardens": the name that follows is the place, so it always gets the stress. A name is known by its capitals. With no capitals anywhere, it's the words up to the next stop.
+const NOT_NAME = /^(?:the|this|that|these|a|an|my|our|your|his|her|their|another|today|today['’]?s|tonight|part|episode|video|channel|series|season|tour|vlog|listing|listings|home|house|houses|unit|apartment|condo|property|show|new|it|its|it's|we|we're|we've|i|i'm|you|you'll|you're|he|she|they|there|there's|here|here's|with|and|but|so|where|which|when|now|let|let's|come|join|have|has|is|are|as|if|monday|tuesday|wednesday|thursday|friday|saturday|sunday|christmas)$/i;
+const JOIN = /^(?:at|by|on|of|the|de|la|le|@|&|and)$/, NUM = /^(?:#?\d+[a-z]?(?:[-\/]\d+[a-z]?)*)$/i, UNIT = /^(?:block|blk|number|no)$/i, clean = (w) => w.replace(/^[^\p{L}\p{N}#@&]+|[^\p{L}\p{N}@&]+$/gu, ""), stops = (w) => /[.,!?;:]["')]*$/.test(w) && !/^(?:st|ave|rd|dr|blk|no|mt|upp)\.$/i.test(w);
+function welcomed(words) {
+  const out = [], plain = !words.some(({ w }, i) => i && /^\p{Lu}/u.test(w) && !/^I\b/.test(w) && !stops(words[i - 1].w) && !/^welcome/i.test(w)), cap = (w) => (/^\p{Lu}/u.test(clean(w)) || /^one-north$/i.test(clean(w))) && !NOT_NAME.test(clean(w)) && !/^(?:one|two|three|four|five|six|seven|eight|nine|ten)$/i.test(clean(w)), W_ = (k) => words[k]?.w || "";
+  for (let i = 0; i < words.length; i++) {
+    if (!/^welcome$/i.test(clean(W_(i)))) continue; let k = i + 1; while (/^(?:back|home|everyone|everybody|guys|all)$/i.test(clean(W_(k)))) k++; if (!/^to$/i.test(clean(W_(k)))) continue; k++;
+    let from = -1; const opens = (j) => cap(W_(j)) || ((NUM.test(clean(W_(j))) || UNIT.test(clean(W_(j)))) && !stops(W_(j)) && (cap(W_(j + 1)) || (NUM.test(clean(W_(j + 1))) && UNIT.test(clean(W_(j))) && cap(W_(j + 2)))));
+    if (/^the$/i.test(W_(k)) && cap(W_(k + 1))) from = /^T/.test(W_(k)) ? k : k + 1; else if (opens(k)) from = k;
+    else for (let j = k; j < Math.min(words.length, k + 10) && !stops(W_(j)); j++) if ((/^(?:in|at|on|along|called|of|beautiful|lovely|sunny|gorgeous)$/i.test(W_(j)))) { const n = /^the$/i.test(W_(j + 1)) && cap(W_(j + 2)) ? j + 2 : j + 1; if (opens(n)) { from = n; break; } }
+    if (from < 0 && plain) { const s = /^the$/i.test(W_(k)) ? k + 1 : k; if (W_(s) && !NOT_NAME.test(clean(W_(s))) && !isHype(W_(s)) && !NUM.test(clean(W_(s))) && !/^(?:beautiful|lovely|in|at|on)$/i.test(W_(s))) { let e = s; while (e - s < 3 && !stops(W_(e)) && W_(e + 1) && words[e + 1].i === words[s].i && !NOT_NAME.test(clean(W_(e + 1))) && !/^(?:in|near|just|right|located|for)$/i.test(W_(e + 1))) e++; out.push([s, e]); } continue; }
+    if (from < 0) continue; let e = from; while (e - from < 7 && !stops(W_(e)) && W_(e + 1)) { const n = W_(e + 1); if (cap(n) || NUM.test(clean(n))) { if (NUM.test(clean(n)) && /^(?:bed|bath|room|min|car|stor|square|year)/i.test(W_(e + 2))) break; e++; } else if (JOIN.test(n) && !/^(?:on|and|&|of)$/.test(n) && (cap(W_(e + 2)) || (JOIN.test(W_(e + 2)) && cap(W_(e + 3))))) e += cap(W_(e + 2)) ? 2 : 3; else if (/^(?:on|and|&|of)$/.test(n) && cap(W_(e + 2)) && !stops(n)) e += 2; else break; } out.push([from, e]);
+  }
+  return out;
+}
 /** Every selling phrase in some captions: [{ from, to, level, kind, text }], where from and to count words from the start. */
 export function sellingWords(cues) {
   const words = cues.flatMap((c, i) => String(c[2]).split(/\s+/).filter(Boolean).map((w) => ({ w: bare(w), i }))), at = []; let text = ""; for (const x of words) { at.push(text.length); text += x.w + " "; }
   const index = (p) => { let k = at.findIndex((a) => a > p); return (k < 0 ? at.length : k) - 1; }, hits = [];
   for (const { level, kind, re } of RULES) { re.lastIndex = 0; for (const m of text.matchAll(re)) { const said = m[0].trim(); if (!said) continue; const from = index(m.index), to = index(m.index + said.length - 1), before = words.slice(Math.max(0, from - 3), from).map((x) => x.w.toLowerCase()).join(" "); if (/\b(?:not|isn't|no|without|never|don't|doesn't|hasn't|aren't)(?: \w+)?$/.test(before) && !/\bnot (?:only|just)\b/.test(before)) continue; hits.push({ from, to, level, kind, text: words.slice(from, to + 1).map((x) => x.w).join(" ").replace(/[.,!?;:]+$/, ""), cue: words[from].i, last: words[to].i }); } }
+  for (const [from, to] of welcomed(words)) hits.push({ from, to, level: 4, kind: "place", name: true, text: words.slice(from, to + 1).map((x) => x.w).join(" ").replace(/[.,!?;:]+$/, "").replace(/['’]s$/, ""), cue: words[from].i, last: words[to].i });
   hits.sort((a, b) => b.level - a.level || b.to - b.from - (a.to - a.from) || a.from - b.from); const kept = []; for (const h of hits) if (!kept.some((k) => h.from <= k.to && h.to >= k.from)) kept.push(h); return kept.sort((a, b) => a.from - b.from);
 }
 /** Stresses the best phrase in each caption line. Where a line has none, whatever was already stressed there stays, unless it was only praise. */
-export function stressCues(cues) {
-  const found = sellingWords(cues), taken = new Map(); for (const h of [...found].sort((a, b) => b.level - a.level || b.to - b.from - (a.to - a.from))) { if ([h.cue, h.last].some((i) => taken.has(i) && taken.get(i) !== h)) continue; for (let i = h.cue; i <= h.last; i++) taken.set(i, h); }
+export function stressCues(cues, namesOnly = false) {
+  const found = sellingWords(cues).filter((h) => !namesOnly || h.name), taken = new Map(); for (const h of [...found].sort((a, b) => b.level - a.level || b.to - b.from - (a.to - a.from))) { if ([h.cue, h.last].some((i) => taken.has(i) && taken.get(i) !== h)) continue; for (let i = h.cue; i <= h.last; i++) taken.set(i, h); }
   let n = 0; return cues.map((c, i) => {
     const list = String(c[2]).split(/\s+/).filter(Boolean), start = n; n += list.length; const h = taken.get(i), had = /\*([^*]+)\*/.exec(c[2]); if (!h || (h.level === 1 && had && !isHype(had[1]))) return had && isHype(had[1]) ? [c[0], c[1], list.map(bare).join(" "), ...c.slice(3)] : c;
     const on = (k) => start + k >= h.from && start + k <= h.to && k >= 0 && k < list.length; return [c[0], c[1], list.map((w, k) => `${on(k) && !on(k - 1) ? "*" : ""}${bare(w)}${on(k) && !on(k + 1) ? "*" : ""}`).join(" "), ...c.slice(3)];

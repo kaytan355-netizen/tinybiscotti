@@ -34,7 +34,7 @@ export function captionChunks(text) {
 export const timed = (scene, l) => !!(l.cues && scene.media && l.clip === scene.media.id);
 function spoken(cues, at) { // each line stays up through a short pause, then clears
   let i = cues.length - 1; while (i >= 0 && cues[i][0] > at + 0.02) i--;
-  return i >= 0 && at < Math.min(cues[i][1] + 0.6, cues[i + 1]?.[0] ?? Infinity) ? cues[i][2].replace(/\*/g, "") : "";
+  return i >= 0 && at < Math.min(cues[i][1] + 0.6, cues[i + 1]?.[0] ?? Infinity) ? cues[i][2] : "";
 }
 /** True when a layer only shows for part of its scene, and this is not that part. */
 export const hidden = (l, t) => !!l.until && (t < (l.delay || 0) || t > l.until);
@@ -125,7 +125,7 @@ export function draw(ctx, p, scene, t, media, opt = {}) {
     const items = [];
     for (const l of scene.layers) {
       if (FX[l.role] || kinetic(l) || off(l)) continue; let text = l.text, a = 1, dy = 0, cue = null; const age = opt.still ? 99 : t - (l.delay || 0);
-      if (l.anim === "words" && timed(scene, l)) { const at = (scene.start || 0) + t; text = spoken(l.cues, at); cue = l.cues.findLast((c) => c[0] <= at + 0.02); }
+      if (l.anim === "words" && timed(scene, l)) { const at = (scene.start || 0) + t; text = spoken(l.cues, at); if (l.role !== "caption") text = text.replace(/\*/g, ""); cue = l.cues.findLast((c) => c[0] <= at + 0.02); }
       else if (l.anim === "words") { const c = captionChunks(text.replace(/\*/g, "")), i = Math.min(c.length - 1, Math.floor((t / scene.dur) * c.length)); text = c[i] || ""; cue = [(i * scene.dur) / c.length, ((i + 1) * scene.dur) / c.length]; }
       else if (l.anim === "count") { text = countUp(text, age / 1.1); a = ease(age / 0.3); }
       else if (l.anim !== "none" && l.anim !== "pop" && l.role !== "rows" && !opt.still) { const e = ease(age / 0.45); a = e; dy = l.anim === "rise" ? (1 - e) * 46 : 0; }
@@ -163,7 +163,7 @@ export function draw(ctx, p, scene, t, media, opt = {}) {
         for (const m of s.matchAll(/\S+/g)) {
           const wx = x0 + ctx.measureText(s.slice(0, m.index)).width, ww = ctx.measureText(m[0]).width; let k = 1, al = a; if (each) { const e = clamp((age - n * 0.11) / 0.26); al = Math.min(1, e * 2); k = 0.6 + 0.4 * back(e); }
           const lit = stars?.[n] || hot && now >= seen && (now < seen + m[0].length || (now >= letters && seen + m[0].length >= letters)); seen += m[0].length; n++;
-          ctx.save(); ctx.globalAlpha = al; ctx.translate(wx + ww / 2, cy); ctx.scale(k, k); ctx.fillStyle = lit ? st.accent : ink(l); if (lit && st.accent.toLowerCase() === ink(l).toLowerCase()) ctx.fillStyle = "#ffe14d"; if (stars && !boxed && !l.tag) shadow(size, ctx.fillStyle, l.font || st.body); ctx.fillText(m[0], -ww / 2, 0); ctx.restore();
+          ctx.save(); ctx.globalAlpha = al; ctx.translate(wx + ww / 2, cy); ctx.scale(k, k); ctx.fillStyle = lit ? st.accent : ink(l); if (lit && st.accent.toLowerCase() === ink(l).toLowerCase()) ctx.fillStyle = "#ffe14d"; if (stars && !boxed && !l.tag) shadow(size, ctx.fillStyle, l.font || st.body); if (stars?.[n - 1]) { ctx.strokeStyle = ctx.fillStyle; ctx.lineWidth = size * 0.055; ctx.lineJoin = "round"; ctx.strokeText(m[0], -ww / 2, 0); } ctx.fillText(m[0], -ww / 2, 0); ctx.restore(); // bolder, without moving the words around it
         } });
     } else { ctx.textAlign = l.align || "center"; lines.forEach((s, i) => ctx.fillText(s, x, top + lh * (i + 0.52))); }
     if (sub) { ctx.textAlign = l.align || "center"; ctx.font = `600 ${sub}px "Noto Sans SC", "Inter", sans-serif`; ctx.fillText(l.second, x, top + lines.length * lh + sub * 0.75); }

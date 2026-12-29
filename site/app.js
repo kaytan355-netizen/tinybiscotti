@@ -110,6 +110,7 @@ function viewEditor() {
     const gone = player?.missing.has(a.scene.id) || (a.scene.cover && player?.missing.has(a.scene.id + ":b")); $("#miss").hidden = !gone; if (gone) $("#miss").textContent = `${a.scene.media?.name || "This clip"} isn't on this device. Add it again here.`;
   });
   player.onCutFail = () => toast("The cut-out tool didn't load, so those words show in front."); player.setProject(P); player.prepare(); player.seek(0); strip(); panel(); undoButtons();
+  if (!P.named) { P.named = true; for (const l of [...P.scenes, ...(P.versions || []).flatMap((v) => v.scenes)].flatMap((s) => s.layers)) if (l.cues && /welcome/i.test(l.text)) { l.cues = stressCues(l.cues, true); l.text = l.cues.map((c) => c[2]).join("\n"); } save(P.id); } // place names after "welcome to", in projects from before they were spotted
   if (!P.voiced && linesOf(P).length) { const mine = P, n = settle(P.scenes, linesOf(P)); P.voiced = true; if (n) { commit(); changed(true); panel(); toast(`${n === 1 ? "One effect was" : n + " effects were"} staying on too long. ${n === 1 ? "It now follows" : "They now follow"} your voice.`, "Undo", () => { if (P !== mine) return; travel(true); P.voiced = true; save(P.id); }); } }
   $("#title").oninput = (e) => { P.title = e.target.value; changed(); };
   $("#fmt").onchange = (e) => { P.format = e.target.value; cv.width = FORMATS[P.format].w; cv.height = FORMATS[P.format].h; changed(true); player.paint(); };
