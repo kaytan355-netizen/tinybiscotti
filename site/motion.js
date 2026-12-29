@@ -83,7 +83,30 @@ export const tones = (st) => [st.accent.toLowerCase() === st.text.toLowerCase() 
 export function slab(ctx, t, x, y, s, colour) { ctx.save(); ctx.shadowColor = "rgba(0,0,0,.35)"; ctx.shadowBlur = s * 0.25; ctx.fillStyle = "rgba(38,30,30,.92)"; ctx.fillText(t, x + s * 0.045, y + s * 0.05); ctx.shadowColor = "transparent"; ctx.fillText(t, x + s * 0.022, y + s * 0.025); ctx.fillStyle = colour; ctx.fillText(t, x, y); ctx.restore(); }
 let sheet = null; export const HEAVY = (st, font) => `${st.italic ? "italic " : ""}${ONE_WEIGHT.has(font || st.head) ? 400 : Math.max(st.headWeight, 700)}`; export const fam = (f) => `"${f}", "Noto Sans SC", sans-serif`;
 
+const shades = new WeakMap(); let dot;
+/** How bright the picture is behind some words, from 0 to 1. Asked once for each line, so its colour never flickers. */
+function brightness(ctx, cue, x, y, w, h) {
+  if (shades.has(cue)) return shades.get(cue); let v = 0.6; try { dot ??= document.createElement("canvas").getContext("2d", { willReadFrequently: true }); dot.canvas.width = 8; dot.canvas.height = 4; const m = ctx.getTransform(), k = m.a || 1; dot.drawImage(ctx.canvas, x * k + m.e, y * k + m.f, w * k, h * k, 0, 0, 8, 4); const d = dot.getImageData(0, 0, 8, 4).data; let n = 0; for (let i = 0; i < d.length; i += 4) n += d[i] * 0.3 + d[i + 1] * 0.59 + d[i + 2] * 0.11; v = n / 32 / 255; } catch { /* keeps the usual tone */ }
+  shades.set(cue, v); return v;
+}
+/** Rows for a caption: the stressed phrase gets a row to itself, and long rows are split in two even ones. */
+export function duoRows(words) {
+  const runs = []; for (const x of words) { const r = runs.at(-1); r && r[0].strong === x.strong ? r.push(x) : runs.push([x]); }
+  if (runs.length > 1 && words.reduce((n, x) => n + x.w.length + 1, 0) <= 20) for (let i = 0; i < runs.length; i++) if (!runs[i][0].strong && runs[i].reduce((n, x) => n + x.w.length, 0) < 5 && runs.length === 2) return [words]; // "in District 19" stays together
+  while (runs.length > 3) { let k = 0; const long = (r) => r.reduce((n, x) => n + x.w.length + 1, 0); for (let i = 1; i < runs.length - 1; i++) if (long(runs[i]) + long(runs[i + 1]) < long(runs[k]) + long(runs[k + 1])) k = i; runs.splice(k, 2, [...runs[k], ...runs[k + 1]]); }
+  return runs.flatMap((r) => { const all = r.reduce((n, x) => n + x.w.length + 1, 0); if (all <= 22 || r.length < 3 || runs.length > 2) return [r]; let best = 1, gap = 99, n = 0; r.forEach((x, i) => { n += x.w.length + 1; const d = Math.abs(all - 2 * n); if (i < r.length - 1 && d <= gap) { gap = d; best = i + 1; } }); return [r.slice(0, best), r.slice(best)]; });
+}
 export const MOVES_FX = {
+  /** Clean captions: big, close-set lines in warm white, with the selling phrase on its own line in see-through teal. Words grow in as they're said, and leave from the left. */
+  duo({ ctx, W, H, st, l, t, scene, cue, now, still, end }) {
+    if (!cue) return; const at = wordTimes(cue); let raw = 0; const words = starWords(cue[2]).map((x) => ({ ...x, at: at[raw++] ?? cue[0] })).filter((x) => !(l.skip || []).some(([a, b]) => x.at >= a - 0.02 && x.at < b - 0.02)); if (!words.length || (l.skip?.length && words.length < Math.min(3, raw))) return;
+    const base = l.size || 124, face = (s) => { ctx.font = `600 ${s}px ${fam(l.font || "Inter")}`; ctx.letterSpacing = `${(-0.045 * s).toFixed(1)}px`; }, gap = base * 0.21, rows = duoRows(words); ctx.save(); face(base); for (const x of words) x.wide = ctx.measureText(x.w).width; const long = (r) => r.reduce((n, x) => n + x.wide, 0) + gap * (r.length - 1), fit = Math.min(1, ...rows.map((r) => (W * 0.8) / long(r))), s = base * fit, line = s * 0.93, h = line * rows.length, mid = Math.min(H * 0.86, (l.y + 0.14 * bandNow(scene, t, still)) * H), most = Math.max(...rows.map(long)) * fit;
+    const box = [l.x * W - most / 2, mid - h / 2, most, h], at0 = Math.max(0, rows.findIndex((r) => r.some((x) => x.strong))), light = brightness(ctx, cue, l.x * W - (long(rows[at0]) * fit) / 2, box[1] + line * at0, long(rows[at0]) * fit, line) > 0.46, key = st.id === "brand" ? st.accent : light ? "#214e5a" : "#a5e0e3"; ctx.textAlign = "center"; ctx.textBaseline = "middle"; let i = 0, y = mid - h / 2 + line / 2;
+    for (const r of rows) { let x0 = l.x * W - (long(r) * fit) / 2; for (const x of r) {
+      const w = x.wide * fit, e = still ? 1 : clamp((now - x.at + 0.08) / 0.24), out = still ? 1 : clamp((end - now - 0.05 - ((words.length - 1 - i) / words.length) * 0.22) / 0.13); i++; if (e > 0 && out > 0) { const k = (0.45 + 0.55 * back(e)) * (0.45 + 0.55 * out); ctx.save(); ctx.globalAlpha *= Math.min(1, e * 1.8) * out * (x.strong ? 0.86 : 1); ctx.translate(x0 + w / 2, y + (1 - ease(e)) * s * 0.24); ctx.scale(k, k); face(s); ctx.shadowColor = x.strong && !light ? "rgba(0,0,0,.5)" : "rgba(20,30,34,.42)"; ctx.shadowBlur = s * 0.13; ctx.shadowOffsetX = s * 0.035; ctx.shadowOffsetY = s * 0.045; ctx.fillStyle = x.strong ? key : l.color || "#fffaf0"; ctx.fillText(x.w, 0, 0); ctx.restore(); } x0 += w + gap * fit;
+    } y += line; }
+    ctx.restore(); return box;
+  },
   /** Captions that arrive one word at a time, with stressed words bigger, in another colour and font. */
   kinetic({ ctx, W, H, st, l, t, scene, cue, now, still, end, shadow, plain }) {
     if (!cue) return; const at = wordTimes(cue); let raw = 0; const words = starWords(cue[2]).map((x) => ({ ...x, at: at[raw++] ?? cue[0] })).filter((x) => !(l.skip || []).some(([a, b]) => x.at >= a - 0.02 && x.at < b - 0.02)); if (!words.length) return;

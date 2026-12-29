@@ -1,6 +1,6 @@
 // Small moving samples of each editing style and effect, drawn by the same code as the real video. Only the chosen one, or the one being pointed at, moves.
 import { FORMATS, STYLES } from "./data.js"; import { startEffect } from "./effects.js"; import { draw, loadFonts, total, sceneAt } from "./engine.js";
-const w = (role, text, y, more = {}) => ({ id: role + y, role, text, y, x: 0.5, align: "center", anim: "rise", ...more }), moving = { anim: "words", look: "kinetic", size: 118 };
+const w = (role, text, y, more = {}) => ({ id: role + y, role, text, y, x: 0.5, align: "center", anim: "rise", ...more }), moving = { anim: "words", look: "duo", size: 118 };
 const SAMPLES = {
   "clean-explainer-v1": ["editorial", [2.6, "window", w("key", "Room to grow", 0.4, { size: 190 }), w("small", "one clear idea", 0.62, { size: 84 })]],
   "presenter-v1": ["showtime", [2.2, "sun", w("title", "Street name", 0.35, { size: 230 }), w("caption", "*look* at this", 0.7, moving)], [2.4, "arch", w("fill", "6 cars", 0.3, { size: 560, pics: [] }), w("sketch", "", 0.76, { what: "car", many: 2 })]],

@@ -2,6 +2,8 @@
 import { loadMedia } from "./player.js"; import { loadCutout, personAt } from "./cutout.js"; import { FORMATS } from "./data.js";
 import { frameFor, captionSpot, tooTight } from "./moves.js";
 const seen = new Map();
+/** When a person is in the picture, for a clip already looked at. */
+export const peopleSeen = (id) => seen.get(id)?.spots.map((p) => p.t);
 /** Where the head is in each clip, now and then: [{ t, x, top, chin }], as parts of the picture. Clips already looked at are quick. */
 export async function lookAtPeople(clips, signal) {
   try {

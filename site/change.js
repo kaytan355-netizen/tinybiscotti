@@ -68,7 +68,7 @@ export function applyChanges(raw, p, { uid, ask = "", brand = null, endCard = nu
   const caps = q.scenes.flatMap((s) => s.layers.filter((l) => l.anim === "words").map((l) => ({ s, l })));
   for (const c of of("words")) {
     if (!caps.length) { problems.push("There are no captions to change yet. Use Read what I say first."); continue; } const strong = (Array.isArray(c.strong) ? c.strong : []).filter((x) => typeof x === "string").slice(0, 60);
-    for (const { l } of caps) { if (c.moving === false) { delete l.look; delete l.skip; } else { l.look = "kinetic"; l.hot = false; } if (strong.length && l.cues) { l.cues = starCues(l.cues, strong); l.text = l.cues.map((k) => k[2]).join("\n"); } } done.push(c.moving === false ? "Captions are plain again" : "Captions now move with your voice");
+    for (const { l } of caps) { if (c.moving === false) { delete l.look; delete l.skip; } else { if (l.look !== "kinetic") l.look = "duo"; l.hot = false; } if (strong.length && l.cues) { l.cues = starCues(l.cues, strong); l.text = l.cues.map((k) => k[2]).join("\n"); } } done.push(c.moving === false ? "Captions are plain again" : "Captions now move with your voice");
   }
   for (const c of of("moment")) {
     if (!SHOWS.includes(c.show) || typeof c.say !== "string") continue; const x = caps.find(({ s, l }) => { const h = l.cues && findSaid(l.cues, c.say); return h && h.at >= (s.start || 0) - 0.05 && h.at < (s.start || 0) + s.dur - 0.3; }); if (!x) { problems.push(`"${str(c.say, 40)}" isn't something you say, so nothing was shown for it.`); continue; }

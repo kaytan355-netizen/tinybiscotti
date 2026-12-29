@@ -76,8 +76,8 @@ export function checkPlan(raw, { lines, clips, style, source = "", target = 0, s
 /** Makes editor scenes from a checked plan. */
 export function buildScenes(checked, { lines, clips, style, uid, format = "reel" }) {
   const speech = (s, out, layers) => { // the captions, with the stressed words marked and anything shown big left out of them
-    let cues = s.run.map((l) => [l.s, l.e, l.text, ...(l.w ? [l.w] : [])]); if (!style.kinetic) { cues = stressCues(cues); return { cues, text: cues.map((c) => c[2]).join("\n") }; } const strong = s.strong?.length ? s.strong : numbersIn(cues); cues = stressCues(starCues(cues, strong));
-    const m = momentLayers(s.moments || [], cues, { start: out.start, dur: out.dur, clips, uid }); layers.push(...m.layers.map((l) => (wide && l.role === "sketch" ? { ...l, y: 0.6 } : l))); (checked.problems ||= []).push(...m.problems); return { cues, text: cues.map((c) => c[2]).join("\n"), look: "kinetic", hot: false, ...(style.quiet ? { quiet: true } : {}), ...(m.skip.length ? { skip: m.skip } : {}) }; };
+    let cues = s.run.map((l) => [l.s, l.e, l.text, ...(l.w ? [l.w] : [])]); if (!style.kinetic) { cues = stressCues(cues); return { cues, text: cues.map((c) => c[2]).join("\n"), look: "duo", hot: false }; } const strong = s.strong?.length ? s.strong : numbersIn(cues); cues = stressCues(starCues(cues, strong));
+    const m = momentLayers(s.moments || [], cues, { start: out.start, dur: out.dur, clips, uid }); layers.push(...m.layers.map((l) => (wide && l.role === "sketch" ? { ...l, y: 0.6 } : l))); (checked.problems ||= []).push(...m.problems); return { cues, text: cues.map((c) => c[2]).join("\n"), look: "duo", hot: false, ...(m.skip.length ? { skip: m.skip } : {}) }; };
   const from = new Map(), media = new Map(clips.map((c) => [c.media.id, c.media])), wide = format === "video";
   let lastMove = null; return checked.scenes.map((s, i) => {
     const fx = { big: { role: "mix", size: s.text.length > 30 ? 118 : 146 }, search: { role: "search", size: 50 }, pin: { role: "pin", size: 50, y: 0.42 }, count: { anim: "count" } }[s.effect], layers = s.text ? [words(s.effect === "big" ? s.text : s.text.replace(/\*/g, ""), { anim: "pop", ...(wide ? { y: 0.2 } : {}), ...fx })] : [], out = { id: uid(), backdrop: "plain", enter: s.move ? s.move : i ? (style.enter === "whip" && s.cover === null && s.run && i % 4 === 2 ? "whip" : style.enter === "zoom" && i % 2 ? "zoom" : style.enter === "fade" ? "fade" : "cut") : "cut" };
@@ -86,7 +86,7 @@ export function buildScenes(checked, { lines, clips, style, uid, format = "reel"
       out.media = media.get(a.media); out.start = round(Math.max(0, before?.e ?? 0, a.s - 0.08)); if (out.start > a.s) out.start = a.s;
       const end = Math.min(z.e + 0.14, after ? Math.max(z.e, after.s) : Infinity, out.media.length || Infinity);
       out.dur = round(Math.max(0.5, end - out.start));
-      layers.push({ role: "caption", x: 0.5, y: wide ? 0.84 : 0.68, align: "center", anim: "words", hot: !!style.hot, size: style.cap, clip: a.media, ...speech(s, out, layers) });
+      layers.push({ role: "caption", x: 0.5, y: wide ? 0.84 : 0.68, align: "center", anim: "words", hot: !!style.hot, clip: a.media, ...speech(s, out, layers) });
       if (s.cover) { // b-roll carries on from where it last stopped
         const len = s.cover.length || 60, video = s.cover.kind === "video"; let at = from.get(s.cover.id) ?? 0; if (at + out.dur > len) at = 0;
         out.cover = { media: s.cover, start: video ? round(at) : 0 }; from.set(s.cover.id, at + out.dur);

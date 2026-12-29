@@ -27,6 +27,7 @@ export async function transcribe(file, language, onProgress, signal) {
     w.postMessage({ id, audio, language }, [audio.buffer]);
   });
 }
+const HANGS = /^(?:a|an|the|of|in|on|at|to|for|with|and|or|but|so|by|from|your|our|my|this|that|is|are|was|we|you|it|i|as|into|near|per|when|where|which|who|has|have)$/i;
 const size = (t) => [...t].reduce((n, c) => n + (/[\u3000-\u9fff\uac00-\ud7af\uff00-\uffef]/.test(c) ? 2 : 1), 0);
 export function toCues(words) {
   const cues = []; let c = null;
@@ -34,10 +35,19 @@ export function toCues(words) {
     const lead = raw.match(/^\s*[,，、。.!?！？;；:：]+/)?.[0]; // punctuation belongs to the line before
     if (lead) { if (cues.length) cues.at(-1)[2] += lead.trim(); raw = raw.slice(lead.length); }
     if (!raw.trim() || /^\s*[[(♪*]/.test(raw)) continue;
-    if (c && (s - c[1] > 0.6 || /[.!?。！？]$/.test(c[2]) || (/[,，、;]$/.test(c[2]) && size(c[2]) > 11) || size(c[2] + raw) > 25)) c = null;
+    if (c && (s - c[1] > 0.6 || /[.!?。！？]$/.test(c[2]) || (/[,，、;]$/.test(c[2]) && size(c[2]) > 11) || size(c[2] + raw) > 25)) {
+      const w = c[2].split(/\s+/), k = c[3]; let n = 0; if (s - c[1] <= 0.6 && w.length === k.length && !/[.!?,，。！？、;]$/.test(c[2])) while (w.length - n > 2 && (HANGS.test(w[w.length - 1 - n]) || (!n && /\d$/.test(w.at(-1)) && /^\s*(?:square|sq|bed|bath|min|car|year|feet|foot|met|million|thousand|percent|per|stor|unit|room)/i.test(raw)))) n++; // "of" or "in the" belongs to the line after
+      if (n) { const from = k[k.length - n]; cues[cues.length - 1] = [c[0], from, w.slice(0, -n).join(" "), k.slice(0, -n)]; cues.push((c = [from, c[1], w.slice(-n).join(" "), k.slice(-n)])); } else c = null;
+    }
     if (c) { c[1] = e; c[2] += raw; if (/^\s/.test(raw)) c[3].push(s); } else cues.push((c = [s, e, raw.trimStart(), [s]]));
   }
   return cues.map(([s, e, t, w]) => { t = t.trim(); return [+s.toFixed(2), +Math.max(e, s + 0.3).toFixed(2), t, ...(w.length > 1 && w.length === t.split(/\s+/).length ? [w.map((x) => +x.toFixed(2)).join(" ")] : [])]; }); // the last part is when each word starts
+}
+/** The same lines, with a small word left hanging at the end moved to the line it belongs to. */
+export function relined(cues, wordTimes) {
+  const all = cues.map((c) => { const w = String(c[2]).replace(/\*/g, "").split(/\s+/).filter(Boolean); return { s: c[0], e: c[1], w, at: wordTimes([c[0], c[1], w.join(" "), c[3]]) }; });
+  for (let i = 0; i < all.length - 1; i++) { const a = all[i], b = all[i + 1]; let n = 0; if (b.s - a.e > 0.6) continue; while (a.w.length - n > 2 && HANGS.test(a.w[a.w.length - 1 - n])) n++; if (!n) continue; b.w.unshift(...a.w.splice(-n)); const t = a.at.splice(-n); b.at.unshift(...t); b.s = a.e = t[0]; }
+  return all.map((x) => [x.s, x.e, x.w.join(" "), ...(x.w.length > 1 ? [x.at.join(" ")] : [])]);
 }
 /** After the words are edited, keeps every unchanged line's time and shares out the time of the changed ones. */
 export function retime(cues, text) {

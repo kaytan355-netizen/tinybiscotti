@@ -58,3 +58,7 @@ What works for agents: one named area or kind of owner, one clear opinion, one r
 - `amount.js` keeps effects on screen for the share someone picked (a few, about half, lots; half by default). It never adds a word that wasn't said, never overlaps two effects, and never touches one made by hand (`by: "hand"`).
 - The name after "welcome to" (a street, condo or area) is always stressed: bold, in the accent colour. `welcomed` in `phrases.js` finds it.
 - **Never show the same words twice.** An effect replaces the words it shows: `once.js` takes them out of the caption, and `baked.js` covers them where the video came with captions in its picture. A video with its own captions doesn't get the studio's as well, unless someone asks for them (`ownCaps`).
+
+## Style someone chose
+- Captions use the `duo` look ("Clean"): big close-set lines in warm white, the selling phrase on its own line in see-through teal, words that grow in as they're said and leave from the left. It copies the caption style of their favourite reel, so keep it the default everywhere.
+- Photos in one group (orbit, wall, folder) are all different. `variety.js` drops look-alikes and fills the gaps with other photos, then stills of the rooms from the video. Show fewer cards rather than repeat one.
