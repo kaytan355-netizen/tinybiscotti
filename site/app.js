@@ -9,7 +9,7 @@ import { EDITS, editStyle, clipsOf, linesOf, checkPlan, buildScenes, hookScene, 
 import { hooksPrompt, planPrompt, repurposePrompt, partsPrompt, changePrompt, VERSIONS } from "./prompts.js";
 import { gather, claude, why } from "./assist.js";
 import { viewMaker, editSlides } from "./maker.js";
-import { SKETCH } from "./motion.js";
+import { SKETCH } from "./motion.js"; import { playSamples } from "./preview.js";
 import { ELEVATE, gatherLook, applyChanges, cutScene } from "./change.js";
 import { viewPlanner } from "./planner.js";
 import { PILLARS } from "./ideas.js";
@@ -197,8 +197,8 @@ function speechDialog() {
 }
 /** Listens to each clip once, then puts its captions on every scene that uses it. */
 async function captionClips(scenes, lang) {
-  const proj = P, clips = [...new Map(scenes.filter((s) => s.media?.kind === "video").map((s) => [s.media.id, s.media])).values()], ctl = new AbortController(), problems = []; let lines = 0;
-  if (!clips.length) return;
+  const proj = P, clips = [...new Map(scenes.filter((s) => s.media?.kind === "video").map((s) => [s.media.id, s.media])).values()], ctl = new AbortController(), problems = []; let lines = 0, silent = 0;
+  if (!clips.length) return "none";
   dlg.innerHTML = `<h2>Writing your captions</h2><p class="note" id="spname" style="margin-top:6px;overflow-wrap:anywhere"></p><progress id="spbar" max="1" value="0"></progress><p id="spmsg" role="status" style="margin-top:10px">Starting</p><div class="row"><button id="shut">Stop</button></div>`;
   await new Promise((r) => setTimeout(r)); dlg.showModal(); $("#shut").onclick = () => dlg.close(); dlg.onclose = () => { ctl.abort(); dlg.onclose = null; };
   for (const [i, m] of clips.entries()) {
@@ -206,7 +206,7 @@ async function captionClips(scenes, lang) {
     try {
       const file = await mediaFile(m); if (!file) throw new Error("It isn't on this device. Add it again first.");
       const cues = await transcribe(file, lang, (what, v) => { if (!dlg.open) return; $("#spbar").value = v; $("#spmsg").textContent = { sound: "Reading the sound", load: "Getting the speech tool ready. This is slowest the first time", listen: "Listening" }[what]; }, ctl.signal);
-      if (!cues) break; if (!cues.length) { problems.push(`No speech found in ${m.name}.`); continue; }
+      if (!cues) break; if (!cues.length) { silent++; problems.push(`No speech found in ${m.name}.`); continue; }
       lines += cues.length;
       for (const s of proj.scenes.filter((x) => x.media?.id === m.id && scenes.includes(x))) {
         let l = s.layers.find((x) => x.cues) || s.layers.find((x) => x.role === "caption" && SAMPLE.has(x.text));
@@ -216,9 +216,9 @@ async function captionClips(scenes, lang) {
     } catch (e) { problems.push(`${m.name}: ${e.message}`); }
   }
   const stopped = ctl.signal.aborted; dlg.onclose = null; if (dlg.open) dlg.close(); stopListening();
-  if (P !== proj) { if (lines) save(proj.id); return; }
+  if (P !== proj) { if (lines) save(proj.id); return "stopped"; }
   if (lines) { delete proj.script; if (tab !== "ai") tab = "text"; changed(true); panel(); player.paint(); }
-  if (problems.length) toast(problems.join(" ")); else if (!stopped) toast("Captions added. Check names and numbers before you post.");
+  if (problems.length) toast(problems.join(" ")); else if (!stopped) toast("Captions added. Check names and numbers before you post."); return stopped ? "stopped" : lines ? "ok" : silent === clips.length ? "none" : "failed";
 }
 
 const range = (k, name, v, min, max, step, unit = "") => `<label>${name}<output>${(+v).toFixed(step < 1 && max < 100 ? 1 : 0)}${unit}</output><input type="range" id="f-${k.replace(/\W/g, "-")}" data-k="${k}" data-unit="${unit}" min="${min}" max="${max}" step="${step}" value="${v}"></label>`;
@@ -269,6 +269,7 @@ const fxFields = (l) => l.role === "sketch" ? `${pickOne("layer.what", "What to 
 const windowFields = (l) => range("layer.delay", "Appears after", l.delay || 0, 0, Math.max(0.1, scene().dur - 0.3), 0.1, "s") + range("layer.until", "Goes away at (0 means it stays)", l.until || 0, 0, scene().dur, 0.1, "s");
 const coverFields = (s) => { const list = clipsOf(P).filter((c) => c.media.id !== s.media?.id); return !s.media || (!list.length && !s.cover) ? "" : `<label>Show over the voice<select id="f-cover">${opts([["", "Nothing, show this clip"], ...list.map((c) => [c.media.id, c.media.name])], s.cover?.media.id || "")}</select></label>${s.cover?.media.kind === "video" ? range("cover.start", "Start b-roll from", s.cover.start || 0, 0, Math.max(0.1, (s.cover.media.length || 60) - 0.5), 0.1, "s") : ""}`; };
 function act(a) {
+  if (a === "addclips") return pick(null);
   const s = scene(), move = (d) => { P.scenes.splice(sel, 1); sel += d; P.scenes.splice(sel, 0, s); changed(true); go(sel); };
   if (a === "speech") return speechDialog(); if (a === "copywords") return navigator.clipboard.writeText(spokenText(cur())).then(() => toast("Words copied"), () => toast("Couldn't copy. Select the words and copy them instead."));
   if (a === "version") return makeVersion(P);
@@ -297,7 +298,7 @@ function wire(box, things, after) {
 function styleThumbs(box) { $$("[data-style]", box).forEach((b) => paintThumb($("canvas", b), { format: "post", style: STYLES.find((x) => x.id === b.dataset.style), scenes: [{ dur: 3, backdrop: "window", layers: [{ role: "key", text: "Aa", x: 0.5, y: 0.3, size: 340 }, { role: "small", text: b.title, x: 0.5, y: 0.72, size: 170 }] }] }, 180)); }
 
 // AI tab ---------------------------------------------------------------
-let aiPick = { edit: "presenter-v1", target: 30, parts: 3 }, aiNotes = [];
+let aiPick = { edit: "presenter-v1", target: 30, parts: 3 }, aiNotes = [], aiNotesFor = null; const aiOpen = {};
 /** Remembers every clip and spoken line before the scenes are cut up, so a new plan can still use all of them. */
 function keepScript(p) { p.script = { lines: linesOf(p).map(({ media, s, e, text, w }) => ({ media, s, e, text, ...(w ? { w } : {}) })), media: clipsOf(p).map((c) => c.media) }; }
 function setEnd(p) { p.scenes = p.scenes.filter((s) => !s.end); if (state.brand?.name) p.scenes.push(endCard(state.brand, { uid, format: p.format })); }
@@ -305,17 +306,20 @@ const bigIdea = (h) => `<b>${esc(h.text)}</b><small>${esc(HOOK_TYPES[h.type] || 
 function aiPanel() {
   const lines = linesOf(P), clips = clipsOf(P), video = clips.some((c) => c.media.kind === "video"), hooks = P.ai?.hooks || [];
   const ask = lastAsk?.id === P.id ? `<div class="flag"><b>${esc(lastAsk.label)}</b>${lastAsk.reply ? `<p style="margin-top:4px">${esc(lastAsk.reply)}</p>` : ""}${lastAsk.done.length ? `<ul class="checks">${lastAsk.done.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>` : ""}${lastAsk.notes.length ? `<b>Check these</b><ul class="checks">${lastAsk.notes.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>` : ""}</div>` : "";
-  return ask + `<label>Facts about this property<textarea id="f-facts" data-k="project.facts" placeholder="Area, type, size, price, what's special. Only write what you can prove.">${esc(P.facts || "")}</textarea></label>
-    <p class="note" style="margin-top:8px">${lines.length ? `Claude will read ${lines.length} lines you said, your facts and one still from each clip.` : clips.length ? "No speech read yet. Claude will use your facts and one still from each clip." : "Add your clips first, or write some facts."}</p>${video && !lines.length ? `<div class="row" style="margin-top:8px"><button data-a="speech">Read what I say</button></div>` : ""}
-    <h3>Hooks</h3><button class="go" data-ai="hooks"${lines.length || P.facts?.trim() || clips.length ? "" : " disabled"}>${hooks.length ? "Write 5 more" : "Write 5 hooks"}</button><div class="ideas">${hooks.map((h, i) => `<div class="idea" aria-current="${P.hookText === h.text}">${bigIdea(h)}<div class="row"><button data-use="${i}">Use</button><button data-ver="${i}">Make a version</button></div></div>`).join("")}</div>
-    <h3>Edit it for me</h3><div class="ideas" role="group" aria-label="Editing style">${EDITS.map((e) => `<button data-edit="${e.id}" aria-pressed="${aiPick.edit === e.id}"><b>${e.name}</b><small>${e.about}</small></button>`).join("")}</div><label>Length<select id="f-target">${opts([[15, "About 15 seconds"], [30, "About 30 seconds"], [45, "About 45 seconds"], [60, "About 60 seconds"]], aiPick.target)}</select></label>
-    <div class="row" style="margin-top:12px"><button class="go" data-ai="plan"${clips.length ? "" : " disabled"}>Edit my video</button></div><p class="note" style="margin-top:6px">Replaces the scenes. Undo brings them back.</p>
-    <h3>One shoot, three posts</h3><p class="note">Makes a reel, a story and a swipe post as new projects. This one stays as it is.</p><button data-ai="three" style="margin-top:8px"${clips.length ? "" : " disabled"}>Make three posts</button>
-    <h3>Long or training video</h3><p class="note">Turns one talk into a series. Each part gets a label, and all but the last point to the next one.</p><label>Split into<select id="f-parts">${opts([2, 3, 4, 5].map((n) => [n, n + " parts"]), aiPick.parts)}</select></label><div class="row" style="margin-top:8px"><button data-ai="parts"${lines.length > 1 ? "" : " disabled"}>Split by topic</button><button data-ai="even"${lines.length > 1 ? "" : " disabled"}>Split by length</button></div>${lines.length > 1 ? "" : `<p class="note" style="margin-top:6px">This needs your words first. Add the video, then use Read what I say.</p>`}
-    ${aiNotes.length ? `<h3>Check these</h3><ul class="checks">${aiNotes.map((n) => `<li>${esc(n)}</li>`).join("")}</ul>` : ""}`;
+  const unheard = video && !lines.length && !P.heard, pick = editStyle(aiPick.edit), more = (id, name, inside, open) => `<details class="more" data-more="${id}"${aiOpen[id] ?? open ? " open" : ""}><summary>${name}</summary>${inside}</details>`;
+  const plan = !clips.length ? "Add your raw clips and photos to start." : unheard ? "First your words are read from the video, on this device. Then Claude picks the best parts and edits them." : lines.length ? `Claude will use ${lines.length} lines you said, your facts and one still from each clip.` : "Claude will use your facts and one still from each clip.";
+  return ask + (aiNotes.length && aiNotesFor === P.id ? `<div class="flag"><b>Check these before you post</b><ul class="checks">${aiNotes.map((n) => `<li>${esc(n)}</li>`).join("")}</ul></div>` : "") + `<h3>Edit it for me</h3>
+    <div class="looks" role="group" aria-label="Editing style">${EDITS.map((e) => `<button data-edit="${e.id}" aria-pressed="${aiPick.edit === e.id}"><canvas aria-hidden="true"></canvas><b>${e.name}</b></button>`).join("")}</div><p class="note" style="margin-top:8px">${pick.about}</p>
+    <label>Facts about this property<textarea id="f-facts" data-k="project.facts" rows="2" placeholder="Area, type, size, price. Only write what you can prove.">${esc(P.facts || "")}</textarea></label>
+    <div class="two"><label>Length<select id="f-target">${opts([[15, "15 seconds"], [30, "30 seconds"], [45, "45 seconds"], [60, "60 seconds"]], aiPick.target)}</select></label>${unheard ? `<label>Language spoken<select id="f-ailang">${opts(LANGUAGES, speechLang())}</select></label>` : ""}</div>
+    <button class="go wide" ${clips.length ? `data-ai="plan"` : `data-a="addclips"`}>${clips.length ? "Edit my video" : "Add your clips"}</button><p class="note" style="margin-top:8px">${plan}${clips.length ? " Undo brings your scenes back." : ""}</p>
+    ${more("hooks", "Write an opening line", `<p class="note">Five first lines to choose from, for your own video.</p><button data-ai="hooks" style="margin-top:8px"${lines.length || P.facts?.trim() || clips.length ? "" : " disabled"}>${hooks.length ? "Write 5 more" : "Write 5 hooks"}</button><div class="ideas">${hooks.map((h, i) => `<div class="idea" aria-current="${P.hookText === h.text}">${bigIdea(h)}<div class="row"><button data-use="${i}">Use</button><button data-ver="${i}">Make a version</button></div></div>`).join("")}</div>`, hooks.length > 0)}
+    ${more("three", "Make three posts from one shoot", `<p class="note">Makes a reel, a story and a swipe post as new projects. This one stays as it is.</p><button data-ai="three" style="margin-top:8px"${clips.length ? "" : " disabled"}>Make three posts</button>`)}
+    ${more("parts", "Split a long or training video", `<p class="note">Turns one talk into a series. Each part gets a label, and all but the last point to the next one.</p><label>Split into<select id="f-parts">${opts([2, 3, 4, 5].map((n) => [n, n + " parts"]), aiPick.parts)}</select></label><div class="row" style="margin-top:8px"><button data-ai="parts"${lines.length > 1 ? "" : " disabled"}>Split by topic</button><button data-ai="even"${lines.length > 1 ? "" : " disabled"}>Split by length</button></div>${lines.length > 1 ? "" : `<p class="note" style="margin-top:6px">This needs your words first.</p>${video ? `<button data-a="speech" style="margin-top:8px">Read what I say</button>` : ""}`}`)}`;
 }
 function wireAi(box) {
-  $$("[data-edit]", box).forEach((b) => (b.onclick = () => { aiPick.edit = b.dataset.edit; panel(); })); $("#f-target").onchange = (e) => (aiPick.target = +e.target.value); $("#f-parts").onchange = (e) => (aiPick.parts = +e.target.value);
+  playSamples(box); $$("[data-more]", box).forEach((d) => (d.ontoggle = () => (aiOpen[d.dataset.more] = d.open))); if ($("#f-ailang")) $("#f-ailang").onchange = (e) => { try { localStorage.setItem("studio.lang", e.target.value); } catch { /* fine */ } };
+  $$("[data-edit]", box).forEach((b) => (b.onclick = () => { aiPick.edit = b.dataset.edit; panel(); $(`[data-edit="${aiPick.edit}"]`)?.focus({ preventScroll: true }); })); $("#f-target").onchange = (e) => (aiPick.target = +e.target.value); $("#f-parts").onchange = (e) => (aiPick.parts = +e.target.value);
   $$("[data-ai]", box).forEach((b) => (b.onclick = () => ({ hooks: writeHooks, plan: editForMe, three: makeThree, parts: () => makeParts(true), even: () => makeParts(false) })[b.dataset.ai]()));
   $$("[data-use]", box).forEach((b) => (b.onclick = () => { useHookOn(P, P.ai.hooks[b.dataset.use]); changed(true); go(0); toast("Hook added to the start."); }));
   $$("[data-ver]", box).forEach((b) => (b.onclick = () => makeVersion(P, P.ai.hooks[b.dataset.ver])));
@@ -352,19 +356,20 @@ async function askFor(ask, label = ask) {
 }
 async function writeHooks() {
   const r = await withClaude("Writing hooks", async (m, signal) => ({ m, a: await claude(hooksPrompt(m), m.images, signal) })); if (!r) return;
-  const hooks = (Array.isArray(r.a?.hooks) ? r.a.hooks : []).map((h) => tidyHook(h, r.m.source)).filter((h) => h.text); aiNotes = list(r.a?.warnings);
+  const hooks = (Array.isArray(r.a?.hooks) ? r.a.hooks : []).map((h) => tidyHook(h, r.m.source)).filter((h) => h.text); aiNotesFor = P.id; aiNotes = list(r.a?.warnings);
   if (!hooks.length) { panel(); return toast("Claude couldn't find a hook in this. Add a few facts and try again."); }
   keepScript(P); P.ai = { hooks, prompt: VERSIONS.hooks }; changed(false); commit(); panel();
 }
 async function editForMe() {
+  const talks = P.scenes.filter((s) => s.media?.kind === "video"); if (talks.length && !linesOf(P).length && !P.heard) { const proj = P, how = await captionClips(talks, speechLang()); if (P !== proj || how === "stopped") return; if (how === "failed") return toast("Your words couldn't be read, so nothing was edited yet.", "Edit without them", () => { proj.heard = true; if (P === proj) editForMe(); }); if (how === "none") proj.heard = true; }
   if (P.scenes[0]?.hook && (!P.scenes[0].media || P.scenes[0].dur > HOOK_MAX) && P.hookText && clipsOf(P).length) useHookOn(P, { type: P.hookType, text: P.hookText, line: linesOf(P)[0]?.n ?? null }); // a planned hook gets real footage behind it
   const style = editStyle(aiPick.edit), target = aiPick.target, opening = P.scenes[0]?.hook ? P.scenes[0] : null, end = state.brand?.name ? 4 : 0;
   const r = await withClaude("Editing your video", async (m, signal) => ({ m, a: await claude(planPrompt({ ...m, style, target: Math.max(8, Math.round(target - (opening?.dur || 0) - end)), hook: opening && P.hookText }), m.images, signal) })); if (!r) return;
   const c = checkPlan(r.a, { ...r.m, style, target: Math.max(8, target - (opening?.dur || 0) - end) }); if (!c.scenes.length) return toast("Claude's plan didn't match your clips, so nothing was changed. Try again.");
   keepScript(P); P.scenes = [...(opening ? [opening] : []), ...buildScenes(c, { ...r.m, style, uid, format: P.format })]; setEnd(P); P.edit = style.id; if (style.kinetic && !state.brand?.on && ["editorial", "showtime", "roombyroom"].includes(P.style.id)) P.style = copy(STYLES.find((s) => s.id === (style.quiet ? "roombyroom" : "showtime"))); // an untouched look gets the one made for this edit; a chosen look stays
  
-  const miss = missingDetails(state.brand); aiNotes = [...c.problems, ...list(r.a?.notes), ...(miss.length ? ["Your end card is missing: " + miss.join(", ") + ". Add them in My brand."] : [])];
-  changed(true); go(0); toast(`Edited. Play it through before you save.${aiNotes.length ? " Things to check are at the end of the AI tab." : ""}`);
+  const miss = missingDetails(state.brand); aiNotesFor = P.id; aiNotes = [...c.problems, ...list(r.a?.notes), ...(miss.length ? ["Your end card is missing: " + miss.join(", ") + ". Add them in My brand."] : [])];
+  changed(true); go(0); $(".panel").scrollTop = 0; toast(`Edited. Play it through before you save.${aiNotes.length ? " There are things to check in the AI tab." : ""}`);
 }
 async function makeThree() {
   const from = P, r = await withClaude("Making three posts", async (m, signal) => ({ m, a: await claude(repurposePrompt(m), m.images, signal) })); if (!r) return;
@@ -376,7 +381,7 @@ async function makeThree() {
     if (h) p.scenes.unshift(hookScene(h, { ...r.m, uid })); setEnd(p); save(p.id); made.push(p);
     const stray = [...new Set([...(h?.stray || []), ...strayNumbers(p.caption, r.m.source)])]; notes.push(...c.problems.map((t) => `${FORMATS[p.format].name}. ${t}`), ...(stray.length ? [`${FORMATS[p.format].name}: check "${stray.join(", ")}". It isn't in what you said or your facts.`] : []));
   }
-  if (!made.length) return toast("Claude's ideas didn't match your clips. Try again."); aiNotes = notes; save(from.id); panel();
+  if (!made.length) return toast("Claude's ideas didn't match your clips. Try again."); aiNotesFor = P.id; aiNotes = notes; save(from.id); panel();
   showMade(made, notes);
 }
 function showMade(made, notes, series) {
@@ -401,7 +406,7 @@ async function makeParts(smart) {
     if (h?.text) p.scenes.unshift(hookScene(h, { ...r.m, uid })); markPart(p.scenes, { n: i + 1, of: parts.length, next: parts[i + 1]?.title, uid }); setEnd(p); save(p.id);
     const stray = [...new Set([...(h?.stray || []), ...strayNumbers(`${title} ${p.caption}`, r.m.source)])]; notes.push(...c.problems.map((t) => `Part ${i + 1}. ${t}`), ...(stray.length ? [`Part ${i + 1}: check "${stray.join(", ")}". It isn't in what you said or your facts.`] : [])); return p;
   });
-  aiNotes = notes; save(from.id); panel(); showMade(made, notes, true);
+  aiNotesFor = P.id; aiNotes = notes; save(from.id); panel(); showMade(made, notes, true);
 }
 function beforePosting() {
   const miss = missingDetails(state.brand), todo = [...(P.scenes.some((s) => s.end) ? [] : ["There is no end card with your agent details."]), ...(miss.length ? [`Missing from My brand: ${miss.join(", ")}.`] : []), "Check every price, size and number.", "Check the owner agreed to this video, and that your agency allows it."];

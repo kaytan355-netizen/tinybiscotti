@@ -16,6 +16,11 @@ It is a claude.ai artifact, "My studio", made of plain JavaScript modules in `si
 - `slides.js` slide layouts, looks, checks and zip. `maker.js` the carousel and story designer. `remind.js` reminders. `change.js` turns a plain-words request into checked steps on a copy of the project. `planner.js` the content plan page, with its topics and checks in `ideas.js`. `motion.js` holds what lands with the voice (word-by-word captions, stretched titles, picture numbers, drawings, photos across the top, typed labels, stacked lines); every moment is placed by finding the exact words in the captions, so nothing shows that wasn't said, and a photo must be one the agent added. It is used by the Presenter tour and Room by room edits in `plan.js`. `cutout.js` and `person/` put words behind a person, on the device.
 - `results.js` compares versions. `hooks.js` hook vault. `data.js` formats, fonts, looks and templates.
 
+- `preview.js` the moving samples of each editing style in the AI tab. A new editing style needs a sample there.
+
+## The editor
+One main button: "Edit my video" reads the speech first if it hasn't been read, then edits. It must show without scrolling at 1280 by 860. Things to check go at the top of the AI tab. Extra tools fold away below. Only the chosen or pointed-at sample moves, and none move when the device asks for less motion. Use the frontend-design and interaction-design skills when changing the editor.
+
 ## Test
 - `npm test` for the logic.
 - `NODE_PATH=$(npm root -g) node test/browser.mjs <clips folder> <screenshots folder>` for the video flow, `browser2.mjs` for the designer, calendar and reminders, `browser3.mjs` for motion, `browser4.mjs` for the content plan and splitting a talk into parts, `browser5.mjs` for changes asked for in words, `browser6.mjs` for the Presenter tour (add `<fonts folder or -> rooms` for Room by room). Run them at the same time. They need `talk.webm` (14s, with sound), `kitchen.webm` (6s), `person.png`, `house.jpg`, `presenter.webm` (14s, someone standing, with sound), `living.jpg` and `mall.jpg`. Reference videos agents send are for studying the style: never put them, or people in them, in this repo. Claude's answers are stand-ins, so it doesn't judge the writing.
