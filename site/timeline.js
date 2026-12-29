@@ -1,7 +1,7 @@
 // The editor's timeline and script: what is on screen when, in colour, with the film frames and the sound underneath.
 import { captionChunks, timed, total } from "./engine.js"; import { loadMedia } from "./player.js"; import { mediaUrl } from "./store.js";
 export const clock = (t) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, "0")}`;
-const PICTURES = ["band", "cards", "wall", "folder", "orbit", "pick", "float", "spot"], short = (n) => String(n || "").replace(/\.[^.]+$/, "");
+const PICTURES = ["band", "cards", "wall", "folder", "orbit", "pick", "float", "spot", "popups", "slidepics"], short = (n) => String(n || "").replace(/\.[^.]+$/, "");
 /** Everything shown, as blocks on the whole video's clock: { kind, scene, layer, from, to, text }. */
 export function blocks(p, nameOf) {
   const out = []; let at = 0; p.scenes.forEach((s, scene) => {

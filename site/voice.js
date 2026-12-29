@@ -1,6 +1,6 @@
 // Effects follow the voice. An effect someone adds takes its words from what is being said at that moment, arrives with them, and leaves when they've been said.
 import { findSaid, unstar, wordTimes } from "./motion.js"; import { sellingWords } from "./phrases.js"; import { effect } from "./effects.js";
-const r2 = (n) => +n.toFixed(2), LISTS = ["glass", "points", "ticks"], TIMED = ["wall", "folder", "orbit", "cards", "band", "spot", "float", "mono", "sketch", "map", "pick", "comment"];
+const r2 = (n) => +n.toFixed(2), LISTS = ["glass", "points", "ticks"], TIMED = ["wall", "folder", "orbit", "cards", "band", "spot", "float", "mono", "sketch", "map", "pick", "comment", "popups", "slidepics", "floaties"];
 const SAMPLES = { key: "Big word", small: "small words" }, HAS_NUMBER = /^(?!district)(?:.*[^\w])?(?:\d|\b(?:one|two|three|four|five|six|seven|eight|nine|ten)\b)/i, SMALL = /^(?:a|an|the|and|or|but|so|to|of|in|on|at|for|with|that|this|is|are|was|we|you|i|it|they|he|she|have|has|had|your|our|my|as|by|from|also|just|then|here|there|which|where|when|who|can|will|be|do|does|if|not|no|all|into|these|those|its|it's|been|very|really)$/i;
 /** What is said in a scene, in seconds from the start of its clip. Captions win, because someone may have corrected them. */
 export function saidIn(s, lines = []) {
@@ -27,7 +27,7 @@ function wording(role, hit, thought) {
   while (after.length && SMALL.test(after.at(-1))) after.pop(); const next = after.length && !SMALL.test(after[0]) ? after.join(" ") : "";
   if (role === "point") return [hit.text.toUpperCase(), next].filter(Boolean).join("\n"); if (role === "window") return [before.join(" "), hit.text.toUpperCase()].filter(Boolean).join("\n") + (before.length ? "" : "\n ");
   if (role === "mix") return [before.join(" "), `*${hit.text}*`, next].filter(Boolean).join(" "); if (role === "stack") return [before.join(" "), `*${hit.text}*`, next].filter(Boolean).join("\n");
-  return ["crayon", "slide", "blink"].includes(role) ? hit.text.toUpperCase() : hit.text;
+  return ["crayon", "slide", "blink", "outline"].includes(role) ? hit.text.toUpperCase() : hit.text;
 }
 const setTime = (l, s, from, to, least) => { const at = r2(Math.min(Math.max(0, from), Math.max(0, s.dur - 0.5))), end = r2(Math.max(at + least, to)); if (at > 0.02) l.delay = at; else delete l.delay; if (end < s.dur - 0.05) l.until = end; else l.until = r2(s.dur - 0.02); delete l.path; };
 export const isSample = (l) => l.text === (SAMPLES[l.role] ?? effect(l.role)?.[1]?.text);
@@ -36,7 +36,7 @@ export function followVoice(l, s, t, { lines = [], words = isSample(l) } = {}) {
   const cues = saidIn(s, lines), start = s.start || 0; l.auto = true; if (!cues.length) { l.auto = "wait"; setTime(l, s, t, t + 2.5, 0.5); return { said: "" }; }
   if (!cues.some((c) => c[0] - start - t < 2 && t - (c[1] - start) < 2)) { setTime(l, s, t, t + 2.5, 0.5); return { said: "", note: "Nobody is talking here, so this shows for a few seconds. Change its words below." }; }
   const list = thoughts(cues), now = start + t, first = (x) => x[0][0], last = (x) => x.at(-1)[1]; let th = near(list, now, first, last), note = "";
-  if (!words || TIMED.includes(l.role)) { const own = l.text && !isSample(l) && nearestSaid(cues, l.text, now, start, s.dur), a = own ? own.at : Math.min(now, last(th) - 1.2), to = own ? own.end + 0.35 : last(th) + 0.2; setTime(l, s, Math.max(own ? 0 : first(th) - start, a - start), Math.min(to - start, a - start + 6), ["wall", "orbit", "folder", "map", "pick"].includes(l.role) ? 2.2 : 1.2); if (own) l.say = own.text; return { said: own?.text || "" }; }
+  if (!words || TIMED.includes(l.role)) { const own = l.text && !isSample(l) && nearestSaid(cues, l.text, now, start, s.dur), a = own ? own.at : Math.min(now, last(th) - 1.2), to = own ? own.end + 0.35 : last(th) + 0.2; setTime(l, s, Math.max(own ? 0 : first(th) - start, a - start), Math.min(to - start, a - start + 6), ["wall", "orbit", "folder", "map", "pick", "popups", "slidepics", "floaties"].includes(l.role) ? 2.2 : 1.2); if (own) l.say = own.text; return { said: own?.text || "" }; }
   const busy = (h) => (s.layers || []).some((o) => o !== l && o.role !== "caption" && !o.cues && h.at - start < (o.until ?? s.dur) && h.end - start > (o.delay || 0)); let found = phrases(th);
   if (found.length && found.every(busy)) { const free = phrases(cues).filter((h) => !busy(h) && Math.abs(h.at - now) < 5); if (free.length) { found = free; th = near(list, near(free, now, (x) => x.at, (x) => x.end).at, first, last); } }
   if (l.role === "fill") { found = found.filter((h) => HAS_NUMBER.test(h.text)); if (!found.length) { const far = phrases(cues).filter((h) => HAS_NUMBER.test(h.text) && h.at >= start && h.at < start + s.dur - 0.5), h = near(far, now, (x) => x.at, (x) => x.end); if (h) { found = [h]; th = near(list, h.at, first, last); note = `Moved to where you say "${h.text}".`; } else { l.role = "title"; delete l.pics; note = "Nobody says a number here, so this is a stretch title instead."; found = phrases(th); } } }

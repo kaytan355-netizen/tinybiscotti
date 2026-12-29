@@ -1,7 +1,7 @@
 // Draws a project onto a canvas. The preview, the thumbnails and the exported file all use this.
 import { FORMATS, ROLE_SIZE, ONE_WEIGHT } from "./data.js";
 
-import { MOVES_FX, bandNow, smear, starWords } from "./motion.js"; import { photoPlace } from "./moves.js"; import { takenOver, cuesLeft } from "./once.js"; import { cleanFrame, cleanPerson } from "./baked.js"; import { PROPS_FX, windowNow, windowSpot, monoNow } from "./props.js";
+import { MOVES_FX, bandNow, smear, starWords } from "./motion.js"; import { photoPlace } from "./moves.js"; import { takenOver, cuesLeft } from "./once.js"; import { TURNS, drawTurn } from "./transitions.js"; import { cleanFrame, cleanPerson } from "./baked.js"; import { PROPS_FX, windowNow, windowSpot, monoNow } from "./props.js";
 const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v));
 const ease = (v) => 1 - (1 - clamp(v)) ** 3;
 export const total = (p) => p.scenes.reduce((n, s) => n + s.dur, 0);
@@ -70,7 +70,7 @@ function backdrop(ctx, W, H, scene, st) {
 }
 
 // How long each way of starting a scene takes, in seconds. slide, push and wipe need the last frame of the scene before.
-export const ENTER = { cut: 0, fade: 0.3, zoom: 0.3, slide: 0.38, push: 0.42, wipe: 1.1, flash: 0.28, whip: 0.42, rush: 0.42 };
+export const ENTER = Object.fromEntries(Object.entries(TURNS).map(([k, x]) => [k, x[2]]));
 const smooth = (v) => { v = clamp(v); return v * v * (3 - 2 * v); };
 const pill = (ctx, x, y, w, h, r, fill) => { ctx.fillStyle = fill; ctx.beginPath(); ctx.roundRect(x, y, w, h, r); ctx.fill(); };
 /** Counts the first number in some words up to its real value. The last frame always shows it exactly as typed. */
@@ -181,11 +181,11 @@ export function draw(ctx, p, scene, t, media, opt = {}) {
   for (const l of [...scene.layers].sort((a, b) => (a.role === "caption") - (b.role === "caption"))) { const round = l.behind && person && ["orbit", "map"].includes(l.role); if (!(l.behind && person) || round) one(l, round ? "front" : null); }
   if (enter === "fade" && inT < 1) { ctx.fillStyle = `rgba(0,0,0,${1 - ease(inT)})`; ctx.fillRect(0, 0, W, H); }
   if (moving && (enter === "whip" || enter === "rush")) { // the old picture blurs away, then the new one lands
-    const first = inT < 0.45, k = first ? inT / 0.45 : 1 - ease((inT - 0.45) / 0.55); let img = opt.prev; if (!first) { img = still.canvas; still.canvas.width = W; still.canvas.height = H; still.drawImage(ctx.canvas, 0, 0); }
+    const first = inT < 0.45, k = first ? inT / 0.45 : 1 - ease((inT - 0.45) / 0.55); let img = opt.prev; if (!first) { img = still.canvas; still.canvas.width = W; still.canvas.height = H; still.drawImage(ctx.canvas, 0, 0, W, (ctx.canvas.height * W) / ctx.canvas.width); }
     ctx.shadowColor = "transparent"; if (enter === "whip") { const go = (first ? -1 : 1) * k * W * 0.35; smear(ctx, () => { ctx.drawImage(img, go, 0, W, H); ctx.drawImage(img, go + (go < 0 ? W : -W), 0, W, H); }, k * W * 0.6, 0, 10); }
     else for (let i = 0; i < 9; i++) { const z = 1 + k * (0.12 + i * 0.05); ctx.globalAlpha = 1 / (i + 1); ctx.drawImage(img, (W - W * z) / 2, (H - H * z) / 2, W * z, H * z); } ctx.globalAlpha = 1;
   }
-  if (enter === "flash" && inT < 1) { ctx.fillStyle = `rgba(255,255,255,${0.75 * (1 - ease(inT))})`; ctx.fillRect(0, 0, W, H); }
+  if (inT < 1 && !opt.still && ["burn", "glitch", "flash", "blackout"].includes(enter)) drawTurn(ctx, enter, inT, { W, H, prev: opt.prev, person: opt.person, place });
   if (moving && enter === "wipe") { const x = W * smooth(inT); ctx.save(); ctx.beginPath(); ctx.rect(x, 0, W - x, H); ctx.clip(); ctx.drawImage(opt.prev, 0, 0, W, H); ctx.restore(); ctx.fillStyle = "#fff"; ctx.fillRect(x - 5, 0, 10, H); }
   if (opt.aim && place && scene.motion === "detail") { const x = place[0] + (scene.moveX ?? 0.5) * place[2], y = place[1] + (scene.moveY ?? 0.5) * place[3]; ctx.save(); ctx.lineWidth = 14; ctx.strokeStyle = "rgba(42,17,23,.6)"; ctx.beginPath(); ctx.arc(x, y, u * 0.055, 0, 7); ctx.stroke(); ctx.lineWidth = 7; ctx.strokeStyle = "#fff"; ctx.stroke(); ctx.restore(); }
   if (opt.guide && FORMATS[p.format].safe) {

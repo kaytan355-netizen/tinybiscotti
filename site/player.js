@@ -1,6 +1,6 @@
 // Plays a project in the preview, and records it to a video file.
 import { draw, sceneAt, total, loadFonts, hidden } from "./engine.js";
-import { mediaUrl } from "./store.js"; import { soundTime, playSound } from "./sounds.js";
+import { mediaUrl } from "./store.js"; import { soundTime, playSound } from "./sounds.js"; import { TURNS } from "./transitions.js";
 import { loadCutout, cutoutReady, cutout } from "./cutout.js";
 
 export function loadMedia(m, start = 0) {
@@ -30,7 +30,7 @@ export class Player {
       jobs.push(loadMedia(m, start).then((el) => { slot.el = el; el ? this.missing.delete(key) : this.missing.add(key); if (this.p === p && !this.playing) this.paint(); }));
     };
     for (const s of p.scenes) { if (s.media) need(s.id, s.media, s.start || 0); if (s.cover) need(s.id + ":b", s.cover.media, s.cover.start || 0); for (const l of s.layers) (l.pics || []).forEach((m, i) => need(l.id + ":" + i, m, 0)); }
-    if (!cutoutReady() && p.scenes.some((s) => s.layers.some((l) => l.behind))) jobs.push(loadCutout().catch((e) => { console.error("Cut-out:", e); this.onCutFail?.(); }));
+    if (!cutoutReady() && p.scenes.some((s) => s.enter === "glitch" || s.layers.some((l) => l.behind))) jobs.push(loadCutout().catch((e) => { console.error("Cut-out:", e); this.onCutFail?.(); }));
     if (p.music) need("music", p.music, 0);
     for (const [k, v] of this.els) if (!want.has(k)) { v.el?.pause?.(); this.els.delete(k); this.missing.delete(k); }
     await Promise.all([...jobs, loadFonts(p)]);
@@ -44,7 +44,7 @@ export class Player {
     const a = sceneAt(this.p, this.time), quiet = this.playing || this.recording, el = this.view(a.scene);
     if (quiet && this.last && this.last !== a.scene.id) { const c = (this.prev ??= document.createElement("canvas")); c.width = this.canvas.width; c.height = this.canvas.height; c.getContext("2d").drawImage(this.canvas, 0, 0); this.hasPrev = true; }
     if (!quiet) this.hasPrev = false; this.last = quiet ? a.scene.id : null;
-    let person = null; if (el && a.scene.layers.some((l) => l.behind && !hidden(l, a.t) && a.t >= (quiet ? l.delay || 0 : 0))) try { person = cutout(el); } catch (e) { console.error("Cut-out:", e); }
+    let person = null; if (el && ((a.scene.enter === "glitch" && quiet && a.t < 0.5) || a.scene.layers.some((l) => l.behind && !hidden(l, a.t) && a.t >= (quiet ? l.delay || 0 : 0)))) try { person = cutout(el); } catch (e) { console.error("Cut-out:", e); }
     this.boxes = draw(this.ctx, this.p, a.scene, a.t, el, { pic: (l, i) => this.el(l.id + ":" + i), person, prev: this.hasPrev ? this.prev : null, aim: this.opt.aim && !quiet, guide: this.opt.guide && !this.recording, selected: quiet ? null : this.opt.selected, still: !quiet });
     this.onTick?.(this.time, a);
   }
@@ -69,7 +69,8 @@ export class Player {
   }
   /** Starts the sound of each effect as it arrives. `now` is the scene on screen; an effect sounds once each time it plays. */
   effectSounds({ scene, t }) {
-    const vol = this.p.sfx ?? 0.5; if (!vol) return; for (const l of scene.layers) { if (hidden(l, t) || this.heard.has(l.id)) continue; const s = soundTime(l); if (!s.kind) continue; const late = t - (l.delay || 0) - s.at; if (late < 0) continue; this.heard.add(l.id); if (late < 0.12) { const x = playSound(this.audio, this.master, s, vol, late); this.ringing.add(x); x.onended = () => this.ringing.delete(x); } }
+    const vol = this.p.sfx ?? 0.5; if (!vol) return; const [, , secs, turn] = TURNS[scene.enter] || []; if (turn && this.hasPrev && t < 0.12 && !this.heard.has(scene.id)) { this.heard.add(scene.id); const x = playSound(this.audio, this.master, { kind: turn, secs: turn === "shutter" ? 0.15 : Math.max(0.4, secs) }, vol * 0.8, t); this.ringing.add(x); x.onended = () => this.ringing.delete(x); }
+    for (const l of scene.layers) { if (hidden(l, t) || this.heard.has(l.id)) continue; const s = soundTime(l); if (!s.kind) continue; const late = t - (l.delay || 0) - s.at; if (late < 0) continue; this.heard.add(l.id); if (late < 0.12) { const x = playSound(this.audio, this.master, s, vol, late); this.ringing.add(x); x.onended = () => this.ringing.delete(x); } }
   }
   hush() { for (const x of this.ringing || []) try { x.stop(); } catch { /* already over */ } this.ringing = new Set(); this.heard = new Set(); }
   /** Lets someone hear a sound on its own. */
@@ -95,7 +96,7 @@ export class Player {
       if (stuck) { held += now - last; this.onHold?.(true); } else { this.onHold?.(false); this.time += (now - last) / 1000; if (!el?.seeking && !over?.seeking) held = 0; }
       last = now;
       if (this.time >= total(this.p)) { this.time = total(this.p) - 0.001; this.paint(); this.pause(); return onEnd?.(); }
-      if (!stuck) this.effectSounds(sceneAt(this.p, this.time)); this.paint(); requestAnimationFrame(step);
+      this.paint(); if (!stuck) this.effectSounds(sceneAt(this.p, this.time)); requestAnimationFrame(step);
     };
     requestAnimationFrame(step);
   }

@@ -67,3 +67,17 @@ What works for agents: one named area or kind of owner, one clear opinion, one r
 ## Effect sounds
 - `sounds.js` makes every sound from maths, on the device. Never copy sounds out of a reference video or an app's library. Pairings the owner asked for: handwriting with a pencil, typed words with a keyboard, flashing words with camera clicks, wavy words with a magic chime, words that slide in with a whoosh.
 - A sound starts and lasts with its movement (`soundTime`). `l.sfx` holds a choice made by hand, "none" for silence, and `P.sfx` the volume for the whole video. Voices stay louder than effects.
+
+## The bar for a first draft
+The owner's goal: someone uploads raw footage and gets a video they can post with little or no editing. Anything left to fix, they type in plain words and it is done exactly.
+- Anything a button can change, a typed request must be able to change too. A new control in the editor means a new step in `change.js`, a line in `changePrompt`, and a check in `test/browser5.mjs`.
+- When a request shows a lasting taste, the studio offers to remember it (`brand.taste`, shown in My brand). Every plan and every change reads that list. Nothing is remembered without a tap.
+- Keep the editor calm: one gallery, few words, sensible defaults. Put a new effect in the gallery before adding a new panel.
+
+## Between rooms (`transitions.js`)
+- `TURNS` holds every way to start a scene, with its length and sound. `scene.enter` keeps the key, so old names stay.
+- `turnRooms` adds one only where the talk moves to another part of the home or the footage changes, never the same twice running, never within 3 seconds of the last.
+- Blackout is an out-of-focus shadow. Don't draw a hand or a skin colour.
+
+## Stop the scroll
+Pop-up photos, slide-in photos, floating things, curved words and a hollow title. An automatic edit uses one in the first 5 seconds and never the same one twice. Stickers (`stickers.js`) are drawn by us and set a mood. They never claim to show the home.

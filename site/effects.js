@@ -1,6 +1,9 @@
 // The effects someone can add by hand, in three small groups. `make` gives the starting words and place.
 const top = { y: 0.24, behind: true, clear: true };
 export const EFFECTS = {
+  "Stop the scroll": {
+    popups: ["Pop-up photos", { text: "", pics: [], behind: true }], slidepics: ["Slide-in photos", { text: "", pics: [], behind: true }], floaties: ["Floating things", { things: ["key", "house", "plant", "star", "heart"], ...top, y: 0.28 }], arc: ["Curved words", { text: "wait till you see this", ...top, y: 0.2 }], outline: ["Hollow title", { text: "HOME\nTOUR", ...top }],
+  },
   Words: {
     mix: ["Mixed title", { text: "a home *worth* seeing", y: 0.3 }], stack: ["Stacked lines", { text: "this is\n*what you get*\nnear the park", y: 0.24, behind: true, clear: true }], title: ["Stretch title", { text: "Street name", y: 0.2, behind: true, clear: true }], point: ["Point it out", { text: "FULL HEIGHT\nglass windows", tx: 0.72, ty: 0.14, ex: 0.72, ey: 0.6 }], typed: ["Typed label", { text: "living area", x: 0.32, y: 0.42, arrow: true, tx: 0.6, ty: 0.62 }], fill: ["Picture number", { text: "3 bedrooms", y: 0.22, behind: true, clear: true, pics: [] }],
     crayon: ["Crayon word", { text: "HOME", ...top }], spark: ["Starry handwriting", { text: "worth the view", ...top }], search: ["Search bar", { text: "a home near the park", y: 0.36 }], pin: ["Map pin", { text: "Street or area name", y: 0.5 }],

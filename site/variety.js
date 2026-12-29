@@ -1,6 +1,6 @@
 // Every picture in a group is a different one. Doubles go, and the gaps are filled with other photos, then with stills from other parts of the video.
 import { loadMedia } from "./player.js"; import { coverBaked } from "./baked.js"; import { peopleSeen } from "./faces.js"; import { apart, different, ENOUGH } from "./alike.js";
-export const WANT = { orbit: 6, wall: 5, folder: 3 }; const prints = new Map(), pools = new Map();
+export const WANT = { orbit: 6, wall: 5, folder: 3, popups: 4, slidepics: 3 }; const prints = new Map(), pools = new Map();
 /** A tiny copy of a picture, to tell whether two look alike. */
 const print = (el, c = document.createElement("canvas")) => { c.width = c.height = 8; const g = c.getContext("2d", { willReadFrequently: true }); g.drawImage(el, 0, 0, 8, 8); const d = g.getImageData(0, 0, 8, 8).data, out = []; for (let i = 0; i < d.length; i += 4) out.push(d[i], d[i + 1], d[i + 2]); return out; };
 const seek = (el, t) => new Promise((ok) => { const k = setTimeout(ok, 2500); el.onseeked = () => { clearTimeout(k); ok(); }; el.currentTime = t; });
@@ -19,7 +19,7 @@ const made = new Map();
 export async function varyPhotos(scenes, clips, { keep, baked = {} }) {
   let changed = false; const used = new Map(), count = (id) => used.get(id) || 0;
   for (const s of scenes) for (const l of s.layers || []) {
-    const want = WANT[l.role]; if (!want || !l.pics || l.myPics) continue;
+    const want = WANT[l.role]; if (!want || !l.pics || l.myPics || (l.role === "popups" && l.text?.trim() && l.pics.length > 1)) continue;
     try {
       const have = []; for (const m of l.pics) { const p = await photoPrint(m); if (!p || (!have.some((h) => h.m.id === m.id) && !have.some((h) => apart(h.print, p) < ENOUGH * 0.6))) have.push({ m, print: p || new Array(192).fill(0) }); }
       if (have.length < want) { const photos = []; for (const { media: m } of clips) if (m.kind === "image" && !m.alpha && m.id !== s.media?.id && !have.some((h) => h.m.id === m.id)) { const p = await photoPrint(m); if (p) photos.push({ m, print: p, plus: 8 - count(m.id) * 6 }); } have.push(...different(photos, want - have.length, have)); }

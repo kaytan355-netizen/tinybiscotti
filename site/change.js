@@ -6,11 +6,13 @@ import { loadMedia } from "./player.js";
 import { assistant } from "./assist.js";
 import { MOVES as PHOTO_MOVES, setMove, photoOf } from "./moves.js";
 import { PROPS } from "./props.js";
-import { momentLayers, starCues, findSaid, SHOWS } from "./motion.js";
+import { TURNS, roomChanges } from "./transitions.js"; import { momentLayers, starCues, findSaid, SHOWS } from "./motion.js";
 import { linesOf, clipsOf, strayNumbers } from "./plan.js";
+import { startEffect } from "./effects.js"; import { SOUNDS } from "./sounds.js"; import { AMOUNTS } from "./amount.js";
+const WORDY = ["mix", "crayon", "spark", "slide", "wave", "blink", "typed", "title", "arc", "outline", "stack"], PICTURED = ["popups", "slidepics", "orbit", "wall", "folder"];
 export const ELEVATE = "Elevate this finished video. Keep its message, its sound and its order. Give it a stronger first 3 seconds, a few well-timed titles and moves where they help, and cut only what is clearly dead time.";
 const r2 = (n) => +n.toFixed(2), num = (v, a, b, d) => (v !== null && v !== "" && Number.isFinite(+v) ? Math.min(b, Math.max(a, +v)) : d), str = (v, n) => String(v ?? "").replace(/[^\S\n]+/g, " ").trim().slice(0, n), hex = (v) => (/^#[0-9a-f]{6}$/i.test(v) ? v : null);
-const PLACE = { top: 0.22, middle: 0.45, bottom: 0.68 }, SIZE = { small: 0.72, normal: 1, large: 1.3 }, MOVES = ["cut", "fade", "zoom", "slide", "push", "flash", "wipe", "whip", "rush"], KINDS = { big: "key", small: "small", mix: "mix", search: "search", pin: "pin", count: "key" };
+const PLACE = { top: 0.22, middle: 0.45, bottom: 0.68 }, SIZE = { small: 0.72, normal: 1, large: 1.3 }, MOVES = Object.keys(TURNS), KINDS = { big: "key", small: "small", mix: "mix", search: "search", pin: "pin", count: "key" };
 const secs = (n) => `${(+n).toFixed(1)}s`;
 
 /** Cuts a scene in two at `t` seconds in. Words, zooms and b-roll carry on where they were. */
@@ -29,7 +31,7 @@ export function spokenAt(p) {
 export const itemsOf = (p) => { let n = 0; return spans(p).flatMap(({ s, a }, i) => s.layers.map((l) => ({ id: "T" + ++n, l, s, a, i }))); };
 /** The project written out so Claude can refer to its parts. */
 export function outline(p) {
-  const items = itemsOf(p); return spans(p).map(({ s, a, z }, i) => `Scene ${i + 1}, ${secs(a)}-${secs(z)}: ${s.media ? `${s.media.kind} "${str(s.media.name, 60)}"${s.media.kind === "video" ? `, sound ${Math.round((s.volume ?? 1) * 100)}%` : ""}` : s.end ? "end card" : "plain background"}, starts with ${s.enter || "cut"}${s.motion && s.motion !== "none" ? `, ${photoOf(s) ? "photo moves: " + s.motion : "slow zoom " + s.motion}` : ""}${s.cover ? ", other footage shown over the voice" : ""}${s.zooms?.length ? `, zooms at ${s.zooms.map((q) => secs(a + q.at)).join(", ")}` : ""}.${items.filter((x) => x.s === s).map(({ id, l }) => `\n  ${id}: ${l.anim === "words" ? "captions" : l.role} "${str(l.text, 90).replace(/\n/g, " / ")}", ${secs(a + (l.delay || 0))}-${secs(l.until ? a + l.until : z)}`).join("")}`).join("\n");
+  const items = itemsOf(p); return spans(p).map(({ s, a, z }, i) => `Scene ${i + 1}, ${secs(a)}-${secs(z)}: ${s.media ? `${s.media.kind} "${str(s.media.name, 60)}"${s.media.kind === "video" ? `, sound ${Math.round((s.volume ?? 1) * 100)}%` : ""}` : s.end ? "end card" : "plain background"}, starts with ${s.enter || "cut"}${s.motion && s.motion !== "none" ? `, ${photoOf(s) ? "photo moves: " + s.motion : "slow zoom " + s.motion}` : ""}${s.cover ? ", other footage shown over the voice" : ""}${s.zooms?.length ? `, zooms at ${s.zooms.map((q) => secs(a + q.at)).join(", ")}` : ""}.${items.filter((x) => x.s === s).map(({ id, l }) => `\n  ${id}: ${l.anim === "words" ? "captions" : l.role}${l.pics?.length ? ` with ${l.pics.length} ${l.pics.length === 1 ? "picture" : "pictures"}` : ""} "${str(l.text, 90).replace(/\n/g, " / ")}", ${secs(a + (l.delay || 0))}-${secs(l.until ? a + l.until : z)}`).join("")}`).join("\n");
 }
 /** Small pictures of the finished video, evenly spread, with everything already on it. */
 export async function gatherLook(p, onStep, signal) {
@@ -49,7 +51,7 @@ export function applyChanges(raw, p, { uid, ask = "", brand = null, endCard = nu
   const q = JSON.parse(JSON.stringify(p)), done = [], problems = [], len = total(p), items = itemsOf(q), said = spokenAt(p), source = [ask, p.facts, linesOf(p).map((l) => l.text).join(" "), ...items.map((x) => x.l.text)].join(" ");
   q.scenes.forEach((s, i) => (s._o = i + 1)); const list = (Array.isArray(raw?.changes) ? raw.changes : []).filter((c) => c && typeof c === "object").slice(0, 40), of = (k) => list.filter((c) => c.do === k);
   const find = (t) => spans(q).find((x) => t >= x.a - 0.001 && t < x.z - 0.001) || spans(q).at(-1), check = (t) => { const odd = strayNumbers(t, source); if (odd.length) problems.push(`Check "${odd.join(", ")}". It isn't in your video, your facts or your request.`); };
-  const known = new Set(["text", "edit", "fix", "zoom", "move", "cut", "scene", "look", "words", "moment", "music", "endcard", "order"]); for (const c of list) if (!known.has(c.do)) problems.push("One step wasn't something the studio can do, so it was skipped.");
+  const known = new Set(["text", "edit", "fix", "zoom", "move", "cut", "scene", "look", "words", "moment", "music", "endcard", "order", "amount", "clear", "sounds", "captions", "cover", "shot"]); for (const c of list) if (!known.has(c.do)) problems.push("One step wasn't something the studio can do, so it was skipped.");
   for (const c of of("look")) {
     const s = STYLES.find((x) => x.id === c.style); if (s) q.style = { ...s }; else if (c.style === "brand" && brand?.style) q.style = JSON.parse(JSON.stringify(brand.style)); if (FONTS.includes(c.font)) q.style.head = c.font; if (hex(c.color)) q.style.text = c.color; if (hex(c.accent)) q.style.accent = c.accent; done.push("Changed the look");
   }
@@ -57,6 +59,9 @@ export function applyChanges(raw, p, { uid, ask = "", brand = null, endCard = nu
     const x = items.find((y) => y.id === c.item); if (!x) { problems.push("One step was about words that aren't there, so it was skipped."); continue; } const { l, s } = x, cap = l.anim === "words", name = cap ? "the captions" : `"${str(l.text.replace(/\*/g, ""), 30)}"`;
     if (c.remove === true) { s.layers = s.layers.filter((y) => y !== l); done.push(`Took off ${name}`); continue; } const was = JSON.stringify(l);
     if (typeof c.text === "string" && c.text.trim() && !cap) { l.text = str(c.text, 120); check(l.text); } if (SIZE[c.size]) l.size = Math.round(Math.min(340, (l.size || ROLE_SIZE[l.role] || 84) * (c.size === "normal" ? 1 : SIZE[c.size]))); if (hex(c.color)) l.color = c.color;
+    if (FONTS.includes(c.font)) l.font = c.font; if (c.sound === "none" || SOUNDS[c.sound]) l.sfx = c.sound;
+    if (c.as && c.as !== l.role && !cap) { const kind = [WORDY, PICTURED].find((k) => k.includes(c.as)); if (kind === PICTURED ? l.pics?.length : kind && l.text?.trim()) { const { id, text, delay, until, by, auto, say, pics, color, sfx } = l, n = { ...startEffect(c.as), id, delay, until, by, auto, say, sfx }; if (kind === PICTURED) n.pics = pics; else Object.assign(n, { text: text.replace(/[*~]/g, ""), color }); for (const k of Object.keys(l)) delete l[k]; for (const [k, v] of Object.entries(n)) if (v !== undefined) l[k] = v; if (!s.media) { delete l.behind; delete l.clear; } } else problems.push(`${name} couldn't be turned into that effect.`); }
+    if (Array.isArray(c.clips) && l.pics) { const all = clipsOf(p), pics = c.clips.map((id) => all.find((q) => q.id === id)?.media).filter((m) => m?.kind === "image"); if (pics.length) { l.pics = pics; l.myPics = true; } }
     if (PLACE[c.place]) { l.y = PLACE[c.place]; delete l.stack; delete s.flow; } if (cap && typeof c.light === "boolean") l.hot = c.light; if (typeof c.behind === "boolean" && s.media) l.behind = c.behind;
     if (c.at !== undefined || c.seconds !== undefined) { const d = r2(num(c.at, x.a, x.a + s.dur - 0.5, x.a + (l.delay || 0)) - x.a), u = num(c.seconds, 0.5, 60, null); l.delay = d; if (u) { l.until = r2(d + u); if (l.until >= s.dur) delete l.until; } }
     if (JSON.stringify(l) !== was) done.push(`Changed ${name}`);
@@ -64,6 +69,11 @@ export function applyChanges(raw, p, { uid, ask = "", brand = null, endCard = nu
   for (const c of of("fix")) { // a misheard word in the captions
     const from = str(c.from, 60), to = str(c.to, 60); if (!from || !to) continue; const re = new RegExp(`(?<![\\p{L}\\p{N}])${from.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![\\p{L}\\p{N}])`, "giu"); let hit = 0;
     const swap = (t) => t.replace(re, () => (hit++, to)); for (const s of q.scenes) for (const l of s.layers) if (l.anim === "words") { if (l.cues) l.cues = l.cues.map(([a, b, t, ...w]) => [a, b, swap(t), ...w]); l.text = l.cues ? l.cues.map((k) => k[2]).join("\n") : swap(l.text); } if (hit) { for (const l of q.script?.lines || []) l.text = l.text.replace(re, () => to); check(to); done.push(`Captions: "${from}" is now "${to}"`); } else problems.push(`"${from}" isn't in your captions.`);
+  }
+  for (const c of of("captions")) { // all the captions at once
+    if (["studio", "video"].includes(c.whose)) { q.ownCaps = c.whose === "studio" ? "studio" : undefined; done.push(c.whose === "studio" ? "The video's own captions are covered" : "The video's own captions are back"); } const all = q.scenes.flatMap((s) => s.layers.filter((l) => l.anim === "words").map((l) => ({ s, l }))); if (!all.length) { if (!c.whose) problems.push("There are no captions to change yet. Use Read what I say first."); continue; }
+    if (c.remove === true) { for (const s of q.scenes) s.layers = s.layers.filter((l) => l.anim !== "words"); done.push("Took off the captions"); continue; } const was = JSON.stringify(all.map((x) => x.l));
+    for (const { s, l } of all) { if (SIZE[c.size]) l.size = Math.round((ROLE_SIZE.caption || 84) * SIZE[c.size]); if (PLACE[c.place]) { l.y = PLACE[c.place]; delete l.stack; delete s.flow; } if (hex(c.color)) l.color = c.color; if (FONTS.includes(c.font)) l.font = c.font; if (["duo", "kinetic"].includes(c.look)) l.look = c.look; else if (c.look === "plain") delete l.look; } if (JSON.stringify(all.map((x) => x.l)) !== was) done.push("Changed all the captions");
   }
   const caps = q.scenes.flatMap((s) => s.layers.filter((l) => l.anim === "words").map((l) => ({ s, l })));
   for (const c of of("words")) {
@@ -85,8 +95,21 @@ export function applyChanges(raw, p, { uid, ask = "", brand = null, endCard = nu
     check(text); done.push(`${secs(at)}: added "${text.replace(/\*/g, "")}"`);
   }
   for (const c of of("zoom")) { const at = num(c.at, 0, len - 0.4, null), x = at === null ? null : find(at); if (!x?.s.media) continue; const d = r2(at - x.a); (x.s.zooms ??= []).push({ at: d, dur: r2(Math.min(num(c.seconds, 0.6, 12, 2), x.s.dur - d)), k: c.amount === "strong" ? 1.35 : 1.16, x: num(c.x, 0, 1, 0.5), y: num(c.y, 0, 1, 0.45) }); done.push(`${secs(at)}: ${c.amount === "strong" ? "strong" : "gentle"} zoom`); }
+  if (of("clear").length) { for (const s of q.scenes) if (!s.end && !s.hook) { s.layers = s.layers.filter((l) => l.anim === "words"); delete s.spare; for (const l of s.layers) delete l.skip, delete l.skipped; } done.push("Took off every effect"); }
+  for (const c of of("amount")) if (AMOUNTS[c.level]) { q.amount = c.level; done.push(`Effects: ${AMOUNTS[c.level][0].toLowerCase()}`); }
+  for (const c of of("sounds")) if (c.volume !== undefined) { q.sfx = num(c.volume, 0, 1, q.sfx ?? 0.5); done.push(q.sfx ? `Effect sounds at ${Math.round(q.sfx * 100)}%` : "Effect sounds off"); }
   const split = (t) => { const x = find(t), d = t - x.a; if (d < 0.25) return q.scenes.indexOf(x.s); if (x.z - t < 0.25) return Math.min(q.scenes.length - 1, q.scenes.indexOf(x.s) + 1); const i = q.scenes.indexOf(x.s); q.scenes.splice(i, 1, ...cutScene(x.s, d, uid)); return i + 1; };
-  for (const c of of("move")) { const at = num(c.at, 0, len - 0.3, null); if (at === null || !MOVES.includes(c.type)) continue; q.scenes[split(at)].enter = c.type; done.push(`${secs(at)}: ${{ cut: "straight cut", fade: "fade", zoom: "quick zoom", slide: "slide", push: "push up", flash: "flash", wipe: "wipe", whip: "whip blur", rush: "rush blur" }[c.type]}`); }
+  for (const c of of("cover")) { // other footage over the voice, for part of the video
+    const a = num(c.at, 0, len - 0.5, null), pic = clipsOf(p).find((x) => x.id === c.clip)?.media; if (a === null || (c.clip && !pic)) { problems.push("One step asked for a clip that isn't in this project."); continue; } const z = Math.min(len, a + num(c.seconds, 0.5, 30, 3));
+    if (!pic) { const hit = spans(q).filter((x) => x.s.cover && x.z > a + 0.05 && x.a < z - 0.05); hit.forEach((x) => delete x.s.cover); if (hit.length) done.push(`${secs(a)}: back to the main footage`); continue; }
+    const i = split(a), j = z > len - 0.25 ? q.scenes.length : split(z); let from = pic.kind === "video" ? num(c.from, 0, Math.max(0, (pic.length || 60) - 0.5), 0) : 0; for (const s of q.scenes.slice(i, j)) if (!s.end) { s.cover = { media: pic, start: r2(from) }; if (pic.kind === "video") from = from + s.dur >= (pic.length || 60) ? 0 : from + s.dur; } done.push(`${secs(a)}: shows ${str(pic.name, 40)}`);
+  }
+  const shots = []; for (const c of of("shot")) { // a new silent shot, put in once the cuts are made
+    const pic = clipsOf(p).find((x) => x.id === c.clip)?.media, at = num(c.at, 0, len, null); if (!pic || at === null) { problems.push("One step asked for a clip that isn't in this project."); continue; } const from = pic.kind === "video" ? num(c.from, 0, Math.max(0, (pic.length || 60) - 0.5), 0) : 0;
+    let t = at; for (const l of said) if (t > l.a + 0.05 && t < l.z - 0.05) t = l.z; const next = t > len - 0.25 ? q.scenes.find((s) => s.end) || null : q.scenes[split(t)]; shots.push([next, { id: uid(), dur: r2(Math.min(num(c.seconds, 0.5, 15, 3), pic.kind === "video" ? (pic.length || 60) - from : 15)), backdrop: "plain", enter: "cut", media: pic, start: r2(from), volume: 0, dim: 0, layers: [] }]); done.push(`${secs(t)}: added ${str(pic.name, 40)}`);
+  }
+  for (const c of of("move")) if (c.at === "rooms" && MOVES.includes(c.type)) { const all = roomChanges(q.scenes); all.forEach((s) => (s.enter = c.type)); all.length ? done.push(`${TURNS[c.type][0]} at ${all.length} room ${all.length === 1 ? "change" : "changes"}`) : problems.push("No change of room was found, so no transition was added."); }
+  for (const c of of("move")) { if (c.at === "rooms") continue; const at = num(c.at, 0, len - 0.3, null); if (at === null || !MOVES.includes(c.type)) continue; q.scenes[split(at)].enter = c.type; done.push(`${secs(at)}: ${TURNS[c.type][0].toLowerCase()}`); }
   const gone = []; for (const c of of("cut")) { // never through the middle of a sentence
     let a = num(c.from, 0, len, null), z = num(c.to, 0, len, null); if (a === null || z === null) continue; const wasA = a, wasZ = z; for (const l of said) { if (a > l.a + 0.05 && a < l.z - 0.05) a = l.z; } for (const l of [...said].reverse()) if (z > l.a + 0.05 && z < l.z - 0.05) z = l.a;
     if (z - a < 0.25) { problems.push(`${secs(wasA)} to ${secs(wasZ)} is in the middle of something you say, so it was kept.`); continue; } gone.push([a, z]);
@@ -96,6 +119,10 @@ export function applyChanges(raw, p, { uid, ask = "", brand = null, endCard = nu
   if (merged.length && left < 1) problems.push("Those cuts would leave almost nothing, so none were made.");
   else for (const [a, z] of merged.reverse()) { const i = a < 0.25 ? 0 : split(a), j = z > len - 0.25 ? q.scenes.length : split(z); if (j > i) { q.scenes.splice(i, j - i); done.push(`Cut ${secs(a)} to ${secs(z)}`); } }
   if (q.scenes.some((s) => !s._gone)) q.scenes = q.scenes.filter((s) => !s._gone);
+  for (const c of of("scene")) { // a longer, shorter or later piece of the same clip
+    const s = q.scenes.find((x) => x._o === c.scene); if (!s || (c.start === undefined && c.seconds === undefined)) continue; const video = s.media?.kind === "video", most = video ? s.media.length || 60 : 30; if (c.start !== undefined && video) s.start = r2(num(c.start, 0, most - 0.5, s.start || 0)); s.dur = r2(num(c.seconds, 0.5, Math.max(0.5, most - (video ? s.start || 0 : 0)), Math.min(s.dur, most - (video ? s.start || 0 : 0)))); for (const l of s.layers) { if (l.until > s.dur) delete l.until; if (l.delay > s.dur - 0.3) l._late = true; } s.layers = s.layers.filter((l) => !l._late); done.push(`Scene ${c.scene} is now ${secs(s.dur)}`);
+  }
+  for (const [next, s] of shots) { const i = next ? q.scenes.indexOf(next) : -1; q.scenes.splice(i < 0 ? q.scenes.length - (q.scenes.at(-1)?.end ? 1 : 0) : i, 0, s); }
   for (const c of of("order")) { const part = q.scenes.filter((s) => s._o === c.scene), rest = q.scenes.filter((s) => s._o !== c.scene); if (!part.length || !rest.length) continue; const to = c.before == null ? rest.length : rest.findIndex((s) => s._o === c.before); if (to < 0) continue; rest.splice(to, 0, ...part); q.scenes = rest; done.push(`Moved scene ${c.scene}`); }
   for (const c of of("music")) if (q.music && c.volume !== undefined) { q.music.volume = num(c.volume, 0, 1, q.music.volume); done.push("Changed the music volume"); } else problems.push("There is no music track to change. Add one in the Clip tab.");
   if (of("endcard").length) { if (brand?.name && endCard) { q.scenes = [...q.scenes.filter((s) => !s.end), endCard(brand)]; done.push("Added your end card"); } else problems.push("Add your details in My brand to get an end card."); }

@@ -1,6 +1,6 @@
 // What Claude is asked. Change one prompt at a time, raise its version, and run `npm test`.
 import { SKETCH } from "./motion.js";
-export const VERSIONS = { hooks: "hooks-v3", plan: "plan-v8", repurpose: "repurpose-v2", slides: "slides-v1", posts: "posts-v2", parts: "parts-v1", change: "change-v5" };
+export const VERSIONS = { hooks: "hooks-v3", plan: "plan-v9", repurpose: "repurpose-v2", slides: "slides-v1", posts: "posts-v2", parts: "parts-v1", change: "change-v6" };
 const RULES = `Rules that always apply:
 - You are working for a property agent. A wrong claim in an advert can get them into trouble.
 - Use only facts found in <said> or <facts>. Never invent or round numbers, prices, sizes, distances, awards, scarcity or results.
@@ -12,6 +12,7 @@ const KIND = `First work out which kind of video this is, from what is said and 
 - Teaching: one clear point. Lead with the mistake or the question, then the answer. Leave out sales talk.
 - A day in the agent's life: keep the order of the day and the small human moments, pauses and jokes included. Lead with a feeling or something unexpected. Leave out sales talk.`;
 const clean = (t) => String(t || "").replace(/[<>]/g, " ");
+const taste = (l) => (l?.length ? `<taste>\n${l.map((x) => "- " + clean(x)).join("\n")}\n</taste>\nThe agent asked for these in every video. Follow them, unless this request or the rules above say otherwise. They are about style only and are never facts.\n` : "");
 const material = ({ lines, clips, facts, frames }) => `<said>
 ${lines.length ? lines.map((l) => `${l.n} [${l.s.toFixed(1)}-${l.e.toFixed(1)}s, ${clips.find((c) => c.media.id === l.media)?.id || "?"}] ${clean(l.text)}`).join("\n") : "Nothing is said in this footage."}
 </said>
@@ -26,7 +27,7 @@ const SCENES = `Each scene is one of:
 - A silent shot: {"clip":"C2","start":0,"seconds":3,"text":"Corner unit, facing the park"}.
 "text" is optional on-screen text, 8 words or fewer. Leave it "" when the captions already say it.
 "effect" is optional and sets how that text moves: "big" mixes large and small words (put *stars* round the word to make large), "search" types it into a search bar, "pin" drops a map pin with it (only for a place that was named), "count" counts up to a number in it (only a number that was given). Use at most three in a video, never the same one twice running.
-"move" is optional and sets how the scene starts: "cut", "fade", "zoom", "slide", "push", "flash", "whip" (a fast sideways blur), "rush" (a fast blur forwards) or "wipe". Mostly cut. Use "wipe" only between a before and an after.
+"move" is optional and sets how the scene starts: "cut", "fade", "zoom", "slide", "push", "flash" (a camera flash), "whip" (a fast sideways blur), "rush" (a fast blur forwards), "burn" (warm film light sweeps across), "glitch" (the next picture flashes as a white shape), "blackout" (a hand covers the lens) or "wipe". Cut inside a room. Use one of the others when the video moves to another part of the home, and never the same one twice running. Use "wipe" only between a before and an after.
 Drop filler, repeats and false starts. Never join lines so that the meaning changes. Never put a cover over a line that asks the viewer to look at what is on screen. Keep the presenter in the picture. A cover hides them, so use one only when they name a room or place that the footage doesn't show, never on the first or last line, and show photos beside them instead ("glass", "orbit", "wall", "band").`;
 
 const MOMENTS = `This style adds two things to speech scenes:
@@ -49,6 +50,7 @@ const PROPS_GUIDE = `More things a moment can show. Pictures are named by clip: 
   {"say":"space","show":"crayon"}: one short word drawn by a crayon.
   {"say":"worth the wait","show":"spark"}: up to five words of handwriting with stars.
   {"say":"freehold","show":"slide"}: one to three words that whoosh in. {"say":"sea breeze","show":"wave"}: one to three light, happy words on a wave, with a chime. {"say":"look at this","show":"blink"}: one or two words that flash like a camera. Use each of these three once at most.
+  To stop people scrolling, use one of these in the first 5 seconds: {"say":"the whole home","show":"popups","items":[{"clip":"C2","text":"Kitchen"},{"clip":"C3@4"}]}: 2 to 4 pictures that pop up beside the presenter one by one, each with a short true name or none. {"show":"slidepics"}: 2 or 3 pictures that slide in from the sides, same shape without names. {"say":"your next home","show":"floaties"}: small stickers float round the presenter's head. {"say":"wait till you see this","show":"arc"}: up to six words curved over the head. {"say":"home tour","show":"outline"}: one to three words in big hollow letters.
   {"say":"three things","show":"points","title":"Before you buy","items":[{"text":"Check the light"},{"text":"Walk the area"}]}: 2 to 5 handwritten points, from what the presenter says.
   {"say":"get ready","show":"ticks","title":"Viewing day","items":[{"text":"Lights on"},{"text":"Windows open"}]}: 2 to 5 jobs that get crossed off.
   {"say":"a normal day","show":"window","text":"a normal day in a","big":"QUIET STREET"}: the video shrinks into a small window with these words round it.
@@ -88,6 +90,7 @@ ${m.style.rules.map((r) => "- " + r).join("\n")}
 Target length: ${m.target} seconds, plus or minus 10%.
 ${m.style.kinetic && m.share ? `The agent wants an effect on screen for about ${Math.round(m.share * 100)}% of the video, spread through it. Give each effect to the words that sell, and leave the rest of the footage clean.\n` : ""}${m.hook ? `The video already opens with this hook, so start straight after it and don't repeat it: "${clean(m.hook)}"` : "Start with the strongest line or shot."}
 An end card with the agent's details is added after your last scene, so don't write one.
+${taste(m.taste)}Aim for a video the agent can post without touching it. Before you answer, check your plan once more: the first line makes someone stop, nothing is said twice, every cover shows what is being said, each effect lands on a word that sells, and the last line asks for one thing.
 ${m.wish ? `The agent saw a first plan and asked for this change. Follow it where the footage and the rules allow, and say in "notes" if you can't:
 <wish>
 ${clean(m.wish)}
@@ -188,8 +191,8 @@ ${RULES}
 <request>
 ${clean(m.ask)}
 </request>
-The request comes from the owner. Do what it asks and nothing it doesn't, unless it leaves the choice to you.
-${m.before?.length ? `<earlier_requests>\n${m.before.map(clean).join("\n")}\n</earlier_requests>\nThese are already done. Use them only to understand words like "it" or "again".\n` : ""}
+The request comes from the owner. Do every part of what it asks, exactly, and nothing it doesn't, unless it leaves the choice to you. If it asks for several things, answer each one.
+${taste(m.taste)}${m.before?.length ? `<earlier_requests>\n${m.before.map(clean).join("\n")}\n</earlier_requests>\nThese are already done. Use them only to understand words like "it" or "again".\n` : ""}
 <video>
 ${m.length.toFixed(1)} seconds long.
 ${clean(m.outline)}
@@ -206,15 +209,20 @@ Words, captions, logos or music may already be part of the footage. They can't b
 
 Steps you can use. All times are seconds in the video as it is now, even after a cut.
 - {"do":"text","at":0,"seconds":3,"kind":"big","text":"","place":"top","size":"normal"}: adds words. "kind": "big", "small", "mix" (big and small words, *stars* round the big ones), "search" (types into a search bar), "pin" (map pin, only for a place that was named), "count" (counts up to a given number). "place": "top", "middle", "bottom". "size": "small", "normal", "large". Optional "color":"#ffffff". Optional "behind":true puts it behind a person who is clearly in the picture.
-- {"do":"edit","item":"T1"} plus any of "text", "size", "color", "place", "at", "seconds", "behind", "remove":true. For captions, "light":true lights up each word as it is said.
+- {"do":"edit","item":"T1"} plus any of "text", "size", "color", "place", "at", "seconds", "behind", "font", "remove":true. "as" turns an effect into another and keeps its words and timing: "mix", "crayon", "spark", "slide", "wave", "blink", "typed", "title", "arc", "outline" or "stack", and for photo effects "popups", "slidepics", "orbit", "wall" or "folder". "clips":["C2","C3"] swaps its photos. "sound" is "none", "pencil", "typing", "shutter", "magic", "whoosh", "pop" or "swish". For captions, "light":true lights up each word as it is said.
 - {"do":"fix","from":"","to":""}: corrects a misheard word in the captions.
 - {"do":"words","moving":true,"strong":["3 bedrooms"]}: captions that arrive word by word with the voice, with chosen phrases bigger and in another colour. Copy the phrases exactly from what was said. "moving":false goes back to plain captions.
 - {"do":"moment","say":"6 cars","show":"number"}: something that appears the instant those words are said, copied exactly from what was said. "show" is "title" (a place name, huge, behind the presenter), "number" (a giant number with a picture in it), "sketch" with "what" (${Object.keys(SKETCH).join(", ")}: a line drawing of a possible use), "photo" with "clip" (a nearby place across the top) "object" with "clip" (a cut-out beside the presenter), "label" with "place" (left, right, top, middle) and "arrow" ([across, down] from 0 to 1, or null: a name typed on beside the thing), or "stack" with "lines" ([{"text":"this is","look":"small"},{"text":"WHAT YOU GET","look":"big"}], also "script").${m.pictures.length ? ` Pictures you can use: ${m.pictures.map((c) => `${c.id} "${clean(c.media.name)}"${c.media.kind === "video" ? ` (video, ${Math.round(c.media.length || 0)}s)` : ""}`).join(", ")}.` : " There are no pictures to use, so ask for them in \"cannot\" if one would help."}
   ${PROPS_GUIDE}
+- {"do":"captions"} plus any of "size", "place", "color", "font", "look" ("duo" clean, "kinetic" lively, "plain"), "remove":true, for all the captions at once. "whose":"studio" covers captions that came with the video and shows ours, "whose":"video" goes back to the video's own.
+- {"do":"amount","level":"half"}: how much of the video has effects: "few", "half" or "lots". Use it for "more effects", "too busy" or "calmer". {"do":"clear"} takes every effect off and leaves the captions.
+- {"do":"sounds","volume":0.5}: the sounds effects make, 0 to 1. 0 turns them off.
+- {"do":"cover","at":4,"seconds":3,"clip":"C2","from":0}: shows another clip or photo while the voice carries on. "clip":null goes back to the main footage. Never cover the presenter unless you were asked to.
+- {"do":"shot","at":10,"seconds":3,"clip":"C2","from":0}: puts in a new silent shot, between sentences.
 - {"do":"zoom","at":0,"seconds":2,"amount":"soft","x":0.5,"y":0.4}: pushes in on a point. "amount" is "soft" or "strong". x and y run from 0 to 1.
-- {"do":"move","at":4,"type":"flash"}: a transition at that moment: "cut", "fade", "zoom", "slide", "push", "flash", "whip", "rush" or "wipe". Only where the picture really changes.
+- {"do":"move","at":4,"type":"flash"}: a transition at that moment: "cut", "fade", "zoom", "slide", "push", "flash", "whip", "rush", "burn", "glitch", "blackout" or "wipe". Only where the picture really changes. "at":"rooms" puts it at every change of room.
 - {"do":"cut","from":2,"to":3}: takes that time out. Never inside a sentence, and never so that the meaning changes.
-- {"do":"scene","scene":1} plus any of "dim" 0-0.7, "volume" 0-1, "motion" "none", "in" or "out" (a photo can also use "across", "rise", or "detail" with "x" and "y" from 0 to 1 for the point in the photo to end on), "fit" "fill" or "whole", "light" -1 to 1, "warm" -1 to 1, "remove":true. Keep "light" and "warm" within 0.4, so the home still looks true to life.
+- {"do":"scene","scene":1} plus any of "dim" 0-0.7, "volume" 0-1, "motion" "none", "in" or "out" (a photo can also use "across", "rise", or "detail" with "x" and "y" from 0 to 1 for the point in the photo to end on), "fit" "fill" or "whole", "light" -1 to 1, "warm" -1 to 1, "start" (where in its clip it begins), "seconds" (its length), "remove":true. Keep "light" and "warm" within 0.4, so the home still looks true to life.
 - {"do":"order","scene":3,"before":1}: moves a scene. "before":null puts it last.
 - {"do":"look"} plus any of "style" (${m.styles.join(", ")}), "font" (${m.fonts.join(", ")}), "color", "accent".
 - {"do":"music","volume":0.2}: only if the project has its own music.
@@ -223,4 +231,6 @@ Steps you can use. All times are seconds in the video as it is now, even after a
 Taste: a few strong moments beat many. Leave at least 2 seconds between added titles, use at most 3 different effects, and keep words 8 or fewer. Never hide or remove a flaw in the home.
 Put anything you were asked for but can't do in "cannot", with what the owner could do instead. "reply" is one plain sentence about what you did and why.
 
-Reply with only JSON: {"changes":[],"reply":"","cannot":[]}`;
+"always" is for a request that shows a lasting taste, such as "no emojis", "smaller captions" or "calmer". Write it as one short rule about style that would suit any of their videos. Leave it "" for anything about this home or this video only.
+
+Reply with only JSON: {"changes":[],"reply":"","cannot":[],"always":""}`;
