@@ -5,7 +5,7 @@ const NUM = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eigh
 const tokens = (t) => String(t || "").split(/\s+/).filter(Boolean), plain = (t) => t.toLowerCase().replace(/[’‘]/g, "'").replace(/(\d),(?=\d{3})/g, "$1").replace(/[^\p{L}\p{N}'.]/gu, "").replace(/^[.']+|[.']+$/g, ""), same = (a, b) => a === b || String(NUM[a] ?? a) === String(NUM[b] ?? b);
 export const clean = (t, n) => String(t ?? "").replace(/[*~\n]/g, " ").replace(/\s+/g, " ").trim().slice(0, n), PLACES = { left: [0.25, 0.42], right: [0.75, 0.42], top: [0.5, 0.2], middle: [0.5, 0.55] };
 export const unstar = (t) => String(t || "").replace(/\*/g, "");
-export const SHOWS = ["title", "number", "sketch", "photo", "object", "label", "stack", "wall", "folder", "map", "orbit", "pick", "crayon", "spark", "points", "ticks", "window", "mono", "glass", "comment", "point"], ON_TOP = ["title", "fill", "band", "stack", "wall", "folder", "map", "pick", "crayon", "spark", "points", "ticks", "window", "glass", "comment"];
+export const SHOWS = ["title", "number", "sketch", "photo", "object", "label", "stack", "wall", "folder", "map", "orbit", "pick", "crayon", "spark", "points", "ticks", "window", "mono", "glass", "comment", "point", "slide", "wave", "blink"], ON_TOP = ["title", "fill", "band", "stack", "wall", "folder", "map", "pick", "crayon", "spark", "points", "ticks", "window", "glass", "comment", "slide", "wave", "blink"];
 
 /** When each word of a caption starts. Uses the times from the speech tool, or shares the line out by length if the words were edited. */
 export function wordTimes([a, b, text, w]) {

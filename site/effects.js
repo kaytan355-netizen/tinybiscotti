@@ -4,6 +4,7 @@ export const EFFECTS = {
   Words: {
     mix: ["Mixed title", { text: "a home *worth* seeing", y: 0.3 }], stack: ["Stacked lines", { text: "this is\n*what you get*\nnear the park", y: 0.24, behind: true, clear: true }], title: ["Stretch title", { text: "Street name", y: 0.2, behind: true, clear: true }], point: ["Point it out", { text: "FULL HEIGHT\nglass windows", tx: 0.72, ty: 0.14, ex: 0.72, ey: 0.6 }], typed: ["Typed label", { text: "living area", x: 0.32, y: 0.42, arrow: true, tx: 0.6, ty: 0.62 }], fill: ["Picture number", { text: "3 bedrooms", y: 0.22, behind: true, clear: true, pics: [] }],
     crayon: ["Crayon word", { text: "HOME", ...top }], spark: ["Starry handwriting", { text: "worth the view", ...top }], search: ["Search bar", { text: "a home near the park", y: 0.36 }], pin: ["Map pin", { text: "Street or area name", y: 0.5 }],
+    slide: ["Whoosh in", { text: "JUST LISTED", ...top }], wave: ["Wavy words", { text: "come see", ...top }], blink: ["Camera flash", { text: "LOOK", ...top }],
   },
   Photos: {
     wall: ["Photo wall", { pics: [], behind: true }], folder: ["Folder", { pics: [], ...top }], orbit: ["Orbit", { pics: [], ...top, y: 0.46 }], map: ["What's nearby", { text: "This home\nPark\nSchool\nMRT", behind: true, pics: [] }], pick: ["Pick the best", { text: "Which one is you?\nCity view\n*Park view*", pics: [], ...top }],

@@ -1,6 +1,6 @@
 // Plays a project in the preview, and records it to a video file.
 import { draw, sceneAt, total, loadFonts, hidden } from "./engine.js";
-import { mediaUrl } from "./store.js";
+import { mediaUrl } from "./store.js"; import { soundTime, playSound } from "./sounds.js";
 import { loadCutout, cutoutReady, cutout } from "./cutout.js";
 
 export function loadMedia(m, start = 0) {
@@ -67,8 +67,15 @@ export class Player {
     for (const s of this.p.scenes) hook(s.id, s.volume ?? 1);
     if (this.p.music) hook("music", this.p.music.volume ?? 0.3);
   }
+  /** Starts the sound of each effect as it arrives. `now` is the scene on screen; an effect sounds once each time it plays. */
+  effectSounds({ scene, t }) {
+    const vol = this.p.sfx ?? 0.5; if (!vol) return; for (const l of scene.layers) { if (hidden(l, t) || this.heard.has(l.id)) continue; const s = soundTime(l); if (!s.kind) continue; const late = t - (l.delay || 0) - s.at; if (late < 0) continue; this.heard.add(l.id); if (late < 0.12) { const x = playSound(this.audio, this.master, s, vol, late); this.ringing.add(x); x.onended = () => this.ringing.delete(x); } }
+  }
+  hush() { for (const x of this.ringing || []) try { x.stop(); } catch { /* already over */ } this.ringing = new Set(); this.heard = new Set(); }
+  /** Lets someone hear a sound on its own. */
+  hear(l) { const s = soundTime(l); if (!s.kind) return; this.sound(); this.hush(); this.ringing.add(playSound(this.audio, this.master, s, this.p.sfx || 0.5)); }
   play(onEnd) {
-    this.sound(); this.playing = true;
+    this.sound(); this.hush(); this.playing = true;
     if (this.time >= total(this.p) - 0.05) this.time = 0;
     let last = performance.now(), current = null, held = 0; const music = this.el("music");
     if (music) { music.loop = true; music.currentTime = this.time % (music.duration || 1); music.play().catch(() => {}); }
@@ -88,11 +95,11 @@ export class Player {
       if (stuck) { held += now - last; this.onHold?.(true); } else { this.onHold?.(false); this.time += (now - last) / 1000; if (!el?.seeking && !over?.seeking) held = 0; }
       last = now;
       if (this.time >= total(this.p)) { this.time = total(this.p) - 0.001; this.paint(); this.pause(); return onEnd?.(); }
-      this.paint(); requestAnimationFrame(step);
+      if (!stuck) this.effectSounds(sceneAt(this.p, this.time)); this.paint(); requestAnimationFrame(step);
     };
     requestAnimationFrame(step);
   }
-  pause() { this.playing = false; for (const { el } of this.els.values()) el?.pause?.(); }
+  pause() { this.playing = false; this.hush(); for (const { el } of this.els.values()) el?.pause?.(); }
   stop() { this.pause(); for (const { el } of this.els.values()) if (el?.play) el.removeAttribute("src"); this.els.clear(); }
 
   /** Records in real time: a 20 second reel takes 20 seconds. */

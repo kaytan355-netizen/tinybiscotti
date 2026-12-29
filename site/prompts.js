@@ -48,6 +48,7 @@ const PROPS_GUIDE = `More things a moment can show. Pictures are named by clip: 
   {"say":"which one","show":"pick","title":"Which one is you?","items":[{"clip":"C2","text":"City view"},{"clip":"C3","text":"Park view"}],"best":2}: 2 or 3 choices, and the one the presenter picks.
   {"say":"space","show":"crayon"}: one short word drawn by a crayon.
   {"say":"worth the wait","show":"spark"}: up to five words of handwriting with stars.
+  {"say":"freehold","show":"slide"}: one to three words that whoosh in. {"say":"sea breeze","show":"wave"}: one to three light, happy words on a wave, with a chime. {"say":"look at this","show":"blink"}: one or two words that flash like a camera. Use each of these three once at most.
   {"say":"three things","show":"points","title":"Before you buy","items":[{"text":"Check the light"},{"text":"Walk the area"}]}: 2 to 5 handwritten points, from what the presenter says.
   {"say":"get ready","show":"ticks","title":"Viewing day","items":[{"text":"Lights on"},{"text":"Windows open"}]}: 2 to 5 jobs that get crossed off.
   {"say":"a normal day","show":"window","text":"a normal day in a","big":"QUIET STREET"}: the video shrinks into a small window with these words round it.

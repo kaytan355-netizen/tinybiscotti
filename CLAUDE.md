@@ -63,3 +63,7 @@ What works for agents: one named area or kind of owner, one clear opinion, one r
 - Captions use the `duo` look ("Clean"): big close-set lines in warm white, the selling phrase on its own line in see-through teal, words that grow in as they're said and leave from the left. It copies the caption style of their favourite reel, so keep it the default everywhere.
 - Photos in one group (orbit, wall, folder) are all different. `variety.js` drops look-alikes and fills the gaps with other photos, then stills of the rooms from the video. Show fewer cards rather than repeat one.
 - No shadow, glow or blur behind `duo` captions: they asked for it gone. On very bright pictures the white words turn dark instead. When the studio's captions replace the video's own, nothing of the old words may show, coloured lines included.
+
+## Effect sounds
+- `sounds.js` makes every sound from maths, on the device. Never copy sounds out of a reference video or an app's library. Pairings the owner asked for: handwriting with a pencil, typed words with a keyboard, flashing words with camera clicks, wavy words with a magic chime, words that slide in with a whoosh.
+- A sound starts and lasts with its movement (`soundTime`). `l.sfx` holds a choice made by hand, "none" for silence, and `P.sfx` the volume for the whole video. Voices stay louder than effects.
