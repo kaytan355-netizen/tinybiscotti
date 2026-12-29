@@ -8,7 +8,19 @@ export const FORMATS = {
 export const PLATFORMS = ["Instagram", "TikTok", "YouTube", "Facebook", "LinkedIn", "Xiaohongshu"];
 
 // All from Google Fonts, which are open licence and fine for commercial work.
-export const FONTS = ["Inter", "Poppins", "Montserrat", "Archivo Black", "Bebas Neue", "Space Grotesk", "Playfair Display", "Instrument Serif", "DM Serif Display", "Cormorant Garamond", "Lora", "Caveat", "Noto Sans SC", "Noto Serif SC"];
+/** Fonts by feel: [family, the name people know the look by]. Instagram's and CapCut's own fonts are private, so these are the closest free ones. TikTok's is its real one. */
+export const FONT_SETS = {
+  Clean: [["TikTok Sans", "TikTok"], ["Instrument Sans", "Classic"], ["Gabarito", "Modern"], ["Inter", "Inter"], ["Poppins", "Poppins"], ["Montserrat", "Montserrat"], ["Space Grotesk", "Space"]],
+  Bold: [["Anton", "Loud"], ["Racing Sans One", "Strong"], ["Fjalla One", "Squeeze"], ["Bebas Neue", "Tall"], ["Archivo Black", "Block"], ["Gravitas One", "Poster"], ["Bowlby One", "Chunky"]],
+  Elegant: [["Antic Didone", "Elegant"], ["Playfair Display", "Playfair"], ["Instrument Serif", "Magazine"], ["DM Serif Display", "Serif"], ["Cormorant Garamond", "Classic serif"], ["Lora", "Book"], ["Abril Fatface", "Glossy"]],
+  Handwritten: [["Caveat", "Note"], ["Permanent Marker", "Marker"], ["Pacifico", "Brush"], ["Dancing Script", "Script"], ["Lobster", "Signboard"]],
+  Fun: [["Tilt Neon", "Neon"], ["Coiny", "Bubble"], ["Bangers", "Comic"], ["Luckiest Guy", "Cartoon"], ["Fredoka", "Soft"], ["Shrikhand", "Groovy"]],
+  Retro: [["Courier Prime", "Typewriter"], ["Special Elite", "Worn type"], ["JetBrains Mono", "Editor"], ["Quicksand", "Deco"], ["Poiret One", "Art deco"]],
+  Chinese: [["Noto Sans SC", "黑体"], ["Noto Serif SC", "宋体"]],
+};
+export const FONTS = Object.values(FONT_SETS).flat().map(([f]) => f);
+/** Fonts that come in one weight. Asking for bold would smear them. */
+export const ONE_WEIGHT = new Set(["Anton", "Racing Sans One", "Fjalla One", "Bebas Neue", "Archivo Black", "Gravitas One", "Bowlby One", "Antic Didone", "Instrument Serif", "DM Serif Display", "Abril Fatface", "Permanent Marker", "Pacifico", "Lobster", "Tilt Neon", "Coiny", "Bangers", "Luckiest Guy", "Shrikhand", "Special Elite", "Poiret One"]);
 
 const st = (id, name, head, headWeight, italic, body, bodyWeight, text, accent, bgA, bgB, box = false) =>
   ({ id, name, head, headWeight, italic, body, bodyWeight, text, accent, bgA, bgB, box, shadow: !box });
@@ -90,3 +102,5 @@ export const TEMPLATES = [
     S(10, "plain", [T("caption", "type what you say here\none line at a time", 0.84)])] },
 ];
 export const ROLE_SIZE = { small: 76, key: 176, caption: 84, mix: 150, search: 50, pin: 50, spot: 34, rows: 46, title: 210, typed: 92, stack: 62, fill: 430, band: 60, float: 60, sketch: 60 };
+/** The colours on offer everywhere: five soft ones that read well over video, then five deeper or quieter ones. */
+export const COLOURS = [["Pink", "#ffb3cb"], ["Yellow", "#ffe38f"], ["Blue", "#aed6f6"], ["White", "#ffffff"], ["Green", "#bfe5b4"], ["Burgundy", "#420d14"], ["Cherry blossom", "#d0afb0"], ["Moss", "#564f2e"], ["Sky blue", "#b6c1c5"], ["Sand", "#e2d9d2"]];

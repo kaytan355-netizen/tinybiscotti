@@ -1,7 +1,7 @@
 // Draws a project onto a canvas. The preview, the thumbnails and the exported file all use this.
-import { FORMATS, ROLE_SIZE } from "./data.js";
+import { FORMATS, ROLE_SIZE, ONE_WEIGHT } from "./data.js";
 
-import { MOVES_FX, bandNow, smear } from "./motion.js"; import { photoPlace } from "./moves.js"; import { PROPS_FX, windowNow, windowSpot, monoNow } from "./props.js";
+import { MOVES_FX, bandNow, smear, starWords } from "./motion.js"; import { photoPlace } from "./moves.js"; import { PROPS_FX, windowNow, windowSpot, monoNow } from "./props.js";
 const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v));
 const ease = (v) => 1 - (1 - clamp(v)) ** 3;
 export const total = (p) => p.scenes.reduce((n, s) => n + s.dur, 0);
@@ -12,10 +12,12 @@ export function sceneAt(p, time) {
     at += p.scenes[i].dur;
   }
 }
+/** Dark letters need a light edge over video, and light ones a dark edge. */
+const isDark = (c) => { const m = /^#(..)(..)(..)$/.exec(c || ""); return !!m && m.slice(1).reduce((n, x, i) => n + parseInt(x, 16) * [0.3, 0.59, 0.11][i], 0) < 95; };
 export function layerFont(p, l) {
   const s = p.style, key = l.role === "key";
   const family = l.font || (key ? s.head : s.body), px = l.size || ROLE_SIZE[l.role];
-  const weight = l.font ? 700 : key ? s.headWeight : s.bodyWeight, italic = l.italic ?? (key && s.italic);
+  const weight = ONE_WEIGHT.has(family) ? 400 : l.font ? 700 : key ? s.headWeight : s.bodyWeight, italic = l.italic ?? (key && s.italic);
   return { px, css: (size) => `${italic ? "italic " : ""}${weight} ${size}px "${family}", "Noto Sans SC", sans-serif` };
 }
 export const loadFonts = (p) => Promise.all(p.scenes.flatMap((s) => s.layers.flatMap((l) => [layerFont(p, l).css(40), ...((["typed", "stack"].includes(l.role) || PROPS_FX[l.role]) ? ['400 40px "Bebas Neue"', '700 40px "Caveat"'] : []), ...(["mix", "title", "fill", "typed", "stack"].includes(l.role) || PROPS_FX[l.role] || l.look === "kinetic" ? [layerFont(p, { ...l, role: "key" }).css(40)] : [])].map((f) => document.fonts.load(f, l.text || "a").catch(() => {})))));
@@ -115,7 +117,7 @@ export function draw(ctx, p, scene, t, media, opt = {}) {
     if (scene.shade) { const g = ctx.createLinearGradient(0, H * 0.3, 0, H); g.addColorStop(0, "rgba(15,8,10,0)"); g.addColorStop(0.6, "rgba(15,8,10,.72)"); g.addColorStop(1, "rgba(15,8,10,.86)"); ctx.fillStyle = g; ctx.fillRect(0, 0, W, H); }
     ctx.restore();
   }
-  const shadow = (size) => { if (st.shadow && !scene.flat) { ctx.shadowColor = "rgba(0,0,0,.5)"; ctx.shadowBlur = size * 0.2; ctx.shadowOffsetY = size * 0.025; } }, plain = () => { ctx.shadowColor = "transparent"; ctx.shadowBlur = 0; ctx.shadowOffsetY = 0; };
+  const shadow = (size, colour, font) => { const neon = font === "Tilt Neon"; if ((st.shadow || neon) && !scene.flat) { const dark = isDark(colour); ctx.shadowColor = neon ? colour : dark ? "rgba(255,255,255,.9)" : "rgba(0,0,0,.5)"; ctx.shadowBlur = size * (neon ? 0.42 : dark ? 0.26 : 0.2); ctx.shadowOffsetY = neon || dark ? 0 : size * 0.025; } }, plain = () => { ctx.shadowColor = "transparent"; ctx.shadowBlur = 0; ctx.shadowOffsetY = 0; };
   const boxed = st.box && !scene.flat, ink = (l) => l.color || (l.tag ? "#211a16" : scene.light && mw ? (l.accent ? "#ffe6c2" : "#fff") : l.accent ? st.accent : st.text);
 
   // Words that sit in the pile together, or anywhere on their own.
@@ -127,12 +129,12 @@ export function draw(ctx, p, scene, t, media, opt = {}) {
       else if (l.anim === "words") { const c = captionChunks(text.replace(/\*/g, "")), i = Math.min(c.length - 1, Math.floor((t / scene.dur) * c.length)); text = c[i] || ""; cue = [(i * scene.dur) / c.length, ((i + 1) * scene.dur) / c.length]; }
       else if (l.anim === "count") { text = countUp(text, age / 1.1); a = ease(age / 0.3); }
       else if (l.anim !== "none" && l.anim !== "pop" && l.role !== "rows" && !opt.still) { const e = ease(age / 0.45); a = e; dy = l.anim === "rise" ? (1 - e) * 46 : 0; }
-      if (!text) continue; if (l.until && !opt.still) a *= clamp((l.until - t) / 0.2);
+      let stars = null; if (!text) continue; if (l.role === "caption" && text.includes("*")) { const ws = starWords(text); stars = ws.map((x) => x.strong); text = text.replace(/\*/g, ""); } if (l.until && !opt.still) a *= clamp((l.until - t) / 0.2);
       const f = layerFont(p, l), size = f.px * (l.stack ? fit : 1), lh = size * (l.role === "key" ? 1.06 : 1.22), sub = l.second ? size * 0.7 : 0;
       ctx.font = f.css(size);
       if (l.role === "rows") { const rows = text.split("\n").map((r) => r.split("|").map((c) => c.trim())).filter((r) => r[0]); items.push({ l, a, dy, f, size, rows, age, tw: W * 0.84, h: rows.length * size * 2.1, y: l.y * H }); continue; }
       const lines = wrap(ctx, text, W * 0.84), final = l.anim === "count" ? wrap(ctx, l.text, W * 0.84) : lines, tw = Math.max(...final.map((x) => ctx.measureText(x).width));
-      items.push({ l, a, dy, f, size, lh, sub, lines, tw, cue, age, h: lines.length * lh + (sub ? sub * 1.35 : 0), y: l.y * H });
+      items.push({ l, stars, a, dy, f, size, lh, sub, lines, tw, cue, age, h: lines.length * lh + (sub ? sub * 1.35 : 0), y: l.y * H });
     }
     return items;
   };
@@ -142,7 +144,7 @@ export function draw(ctx, p, scene, t, media, opt = {}) {
     const all = tall(); let y = flow ? (flow.edge === "bottom" ? flow.y * H - all : flow.y * H) : Math.max(pile.reduce((n, x) => n + x.y, 0) / pile.length - all / 2, H * 0.05);
     for (const x of pile) { x.y = y + x.h / 2; y += x.h + gap; }
   }
-  const drawWords = ({ l, a, dy, f, size, lh, sub, lines, tw, h, y: mid, cue, age, rows }) => {
+  const drawWords = ({ l, stars, a, dy, f, size, lh, sub, lines, tw, h, y: mid, cue, age, rows }) => {
     ctx.font = f.css(size); ctx.textBaseline = "middle"; const y = mid + dy, top = y - h / 2; ctx.globalAlpha = a;
     if (rows) {
       const x0 = W * 0.08, x1 = W * 0.92, rh = size * 2.1;
@@ -153,15 +155,15 @@ export function draw(ctx, p, scene, t, media, opt = {}) {
     const x = l.x * W, left = l.align === "left" ? x : l.align === "right" ? x - tw : x - tw / 2, pad = boxed ? size * 0.32 : 0;
     if (boxed) pill(ctx, left - pad, top - pad * 0.6, tw + pad * 2, h + pad * 1.2, size * 0.16, "rgba(255,255,255,.93)");
     if (l.tag) pill(ctx, left - (l.align === "center" ? size * 0.55 : 0), top - size * 0.35, tw + size * 1.1, h + size * 0.7, 6, "#fff"), ctx.translate(l.align === "center" ? 0 : size * 0.55, 0);
-    else shadow(size); ctx.fillStyle = ink(l);
+    else shadow(size, ink(l), l.font || (l.role === "key" ? st.head : st.body)); ctx.fillStyle = ink(l);
     const each = l.anim === "pop" && !opt.still, hot = l.hot && cue;
-    if (each || hot) { // one word at a time, so each can move or light up by itself
+    if (each || hot || stars) { // one word at a time, so each can move or light up by itself
       ctx.textAlign = "left"; const letters = lines.join("").replace(/\s/g, "").length, now = hot ? clamp(((timed(scene, l) ? (scene.start || 0) : 0) + t - cue[0]) / Math.max(0.1, cue[1] - cue[0])) * letters : 0; let n = 0, seen = 0;
       lines.forEach((s, i) => { const wide = ctx.measureText(s).width, x0 = l.align === "left" ? x : l.align === "right" ? x - wide : x - wide / 2, cy = top + lh * (i + 0.52);
         for (const m of s.matchAll(/\S+/g)) {
           const wx = x0 + ctx.measureText(s.slice(0, m.index)).width, ww = ctx.measureText(m[0]).width; let k = 1, al = a; if (each) { const e = clamp((age - n * 0.11) / 0.26); al = Math.min(1, e * 2); k = 0.6 + 0.4 * back(e); }
-          const lit = hot && now >= seen && (now < seen + m[0].length || (now >= letters && seen + m[0].length >= letters)); seen += m[0].length; n++;
-          ctx.save(); ctx.globalAlpha = al; ctx.translate(wx + ww / 2, cy); ctx.scale(k, k); ctx.fillStyle = lit ? st.accent : ink(l); if (lit && st.accent.toLowerCase() === ink(l).toLowerCase()) ctx.fillStyle = "#ffe14d"; ctx.fillText(m[0], -ww / 2, 0); ctx.restore();
+          const lit = stars?.[n] || hot && now >= seen && (now < seen + m[0].length || (now >= letters && seen + m[0].length >= letters)); seen += m[0].length; n++;
+          ctx.save(); ctx.globalAlpha = al; ctx.translate(wx + ww / 2, cy); ctx.scale(k, k); ctx.fillStyle = lit ? st.accent : ink(l); if (lit && st.accent.toLowerCase() === ink(l).toLowerCase()) ctx.fillStyle = "#ffe14d"; if (stars && !boxed && !l.tag) shadow(size, ctx.fillStyle, l.font || st.body); ctx.fillText(m[0], -ww / 2, 0); ctx.restore();
         } });
     } else { ctx.textAlign = l.align || "center"; lines.forEach((s, i) => ctx.fillText(s, x, top + lh * (i + 0.52))); }
     if (sub) { ctx.textAlign = l.align || "center"; ctx.font = `600 ${sub}px "Noto Sans SC", "Inter", sans-serif`; ctx.fillText(l.second, x, top + lines.length * lh + sub * 0.75); }

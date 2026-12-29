@@ -5,10 +5,10 @@ const PICTURES = ["band", "cards", "wall", "folder", "orbit", "pick", "float", "
 /** Everything shown, as blocks on the whole video's clock: { kind, scene, layer, from, to, text }. */
 export function blocks(p, nameOf) {
   const out = []; let at = 0; p.scenes.forEach((s, scene) => {
-    const add = (kind, from, to, text, layer) => { from = Math.max(0, from); to = Math.min(s.dur, to); if (to - from > 0.04) out.push({ kind, scene, layer, from: at + from, to: at + to, text }); };
+    const add = (kind, from, to, text, layer, raw) => { from = Math.max(0, from); to = Math.min(s.dur, to); if (to - from > 0.04) out.push({ kind, scene, layer, from: at + from, to: at + to, text, raw }); };
     if (s.media?.kind === "image") add("photos", 0, s.dur, short(s.media.name)); if (s.cover) add("photos", 0, s.dur, short(s.cover.media.name));
     for (const l of s.layers) {
-      if (l.role === "caption" && timed(s, l)) for (const c of l.cues) add("words", c[0] - (s.start || 0), c[1] - (s.start || 0), c[2].replace(/[*~]/g, ""), l.id);
+      if (l.role === "caption" && timed(s, l)) for (const c of l.cues) add("words", c[0] - (s.start || 0), c[1] - (s.start || 0), c[2].replace(/[*~]/g, ""), l.id, c[2]);
       else if (l.role === "caption") { const c = captionChunks(l.text), each = s.dur / Math.max(1, c.length); c.forEach((t, i) => add("words", i * each, (i + 1) * each, t.replace(/[*~]/g, ""), l.id)); }
       else add(["key", "small"].includes(l.role) ? "words" : PICTURES.includes(l.role) ? "photos" : "effects", l.delay || 0, l.until ?? s.dur, nameOf(l), l.id);
     } at += s.dur;

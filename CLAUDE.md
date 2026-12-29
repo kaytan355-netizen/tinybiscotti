@@ -20,6 +20,7 @@ It is a claude.ai artifact, "My studio", made of plain JavaScript modules in `si
 - `moves.js` how photos move (push in, pull out, slide, rise, to a detail). It only travels across the agent's real photo, so the home stays true. Every photo gets a move, except in swipe posts. Higgsfield was considered and is on hold until its connector signs in.
 - `faces.js` finds the presenter's head in each clip, on the device, then centres them and keeps captions off the face.
 - `follow.js` keeps an arrow on the thing it points at while the camera moves.
+- `phrases.js` the selling words agents use here ("full height", "ensuite", prices, sizes, tenure), stressed by itself wherever they are said, one for each caption line, plus claims to check before posting. Praise ("stunning") is never stressed.
 - `timeline.js` the coloured timeline, film frames, sound wave and script beside the preview.
 - `storyboard.js` the storyboard. A video is never made before the person has seen it, and they always get three, in different editing styles, kept in `project.versions`. `trio()` in `app.js` picks the styles.
 - `openers.js` first lines to say, for a home, teaching, or a day in the agent's life. Lines are our own words, with no numbers.
@@ -42,6 +43,8 @@ What works for agents: one named area or kind of owner, one clear opinion, one r
 - Never swap a shot the presenter is in for a photo. Follow the original footage, above all when they are showing the home; photos go beside them.
 - Name features with "Point it out": an arrow on the thing itself, the selling words ("full height") big, and it all leaves when the words or the shot end. Nothing hangs on after it has been said.
 - Never zoom into or crop footage unless it is needed. Nobody may be pushed out of the picture or made blurry. Video gets no automatic zoom, and a clip that would lose more than a fifth of its picture is shown whole. Comparisons use the full frame of the test video.
+- Fonts live in `FONT_SETS` (`data.js`) and in the link in `index.html`; add a font to both, and to `ONE_WEIGHT` if it has one weight.
+- Colours are picked from the short set in `COLOURS` (`data.js`), never a full colour picker.
 - In the studio's own words the helper is called "tinybiscotti", in lower case, never Claude. Code names such as `window.claude` stay.
 - After every change to how videos are edited, show the owner a before and after made from their own test video: the original, the studio before the change, and the studio after it, playing in step. `test/compare.mjs` makes them. The test video is saved in the live studio (its one video asset), never in this repo. It is another agency's reel, so it is for private comparison only. Say plainly what got better and what is still weaker than the original.
 - Use HyperFrames (`npx hyperframes`), ffmpeg and yt-dlp when working on My studio: HyperFrames to compose and render demo videos, ffmpeg to inspect and convert, yt-dlp to fetch a reference the owner links to, for study only. They are working tools: install them outside this repo, and never ship downloaded footage.

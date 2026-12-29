@@ -1,6 +1,6 @@
 // What Claude is asked. Change one prompt at a time, raise its version, and run `npm test`.
 import { SKETCH } from "./motion.js";
-export const VERSIONS = { hooks: "hooks-v3", plan: "plan-v7", repurpose: "repurpose-v2", slides: "slides-v1", posts: "posts-v2", parts: "parts-v1", change: "change-v5" };
+export const VERSIONS = { hooks: "hooks-v3", plan: "plan-v8", repurpose: "repurpose-v2", slides: "slides-v1", posts: "posts-v2", parts: "parts-v1", change: "change-v5" };
 const RULES = `Rules that always apply:
 - You are working for a property agent. A wrong claim in an advert can get them into trouble.
 - Use only facts found in <said> or <facts>. Never invent or round numbers, prices, sizes, distances, awards, scarcity or results.
@@ -30,7 +30,7 @@ const SCENES = `Each scene is one of:
 Drop filler, repeats and false starts. Never join lines so that the meaning changes. Never put a cover over a line that asks the viewer to look at what is on screen. Keep the presenter in the picture. A cover hides them, so use one only when they name a room or place that the footage doesn't show, never on the first or last line, and show photos beside them instead ("glass", "orbit", "wall", "band").`;
 
 const MOMENTS = `This style adds two things to speech scenes:
-- "strong": up to 4 short phrases, copied exactly from the lines, to stress. They turn bigger and change colour. Pick what matters to a buyer: a place, a number, a feature. Not filler words.
+- "strong": up to 4 short phrases, copied exactly from the lines, to stress. They turn bigger and change colour. The studio already finds and stresses common selling words ("full height", "ensuite", prices, sizes, minutes, "freehold"). Add only what it could miss: a place name or something special to this home. Never praise such as "stunning".
 - "moments": things that appear the instant the presenter says the words. "say" must be copied exactly from the lines in that scene.
   {"say":"Maple Gardens","show":"title"}: a place name, huge, behind the presenter. Only the name of the home, street or area.
   {"say":"6 cars","show":"number","clip":null}: a giant number with a picture inside it. "say" starts with the number. "clip" can be a photo to fill it.

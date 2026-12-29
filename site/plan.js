@@ -1,6 +1,6 @@
 // Turns Claude's edit plan into scenes. Nothing here trusts the plan: every line number, clip and time is checked
 // against what is really in the project, and anything that doesn't exist is dropped and reported.
-import { pickMove, photoOf, tooTight } from "./moves.js"; import { FORMATS } from "./data.js";
+import { stressCues } from "./phrases.js"; import { pickMove, photoOf, tooTight } from "./moves.js"; import { FORMATS } from "./data.js";
 import { momentLayers, starCues, numbersIn, findSaid, unstar, SKETCH, SHOWS } from "./motion.js";
 const round = (n) => +n.toFixed(2);
 export const HOOK_MAX = 4;
@@ -76,7 +76,7 @@ export function checkPlan(raw, { lines, clips, style, source = "", target = 0, s
 /** Makes editor scenes from a checked plan. */
 export function buildScenes(checked, { lines, clips, style, uid, format = "reel" }) {
   const speech = (s, out, layers) => { // the captions, with the stressed words marked and anything shown big left out of them
-    let cues = s.run.map((l) => [l.s, l.e, l.text, ...(l.w ? [l.w] : [])]); if (!style.kinetic) return { cues, text: cues.map((c) => c[2]).join("\n") }; const strong = s.strong?.length ? s.strong : numbersIn(cues); cues = starCues(cues, strong);
+    let cues = s.run.map((l) => [l.s, l.e, l.text, ...(l.w ? [l.w] : [])]); if (!style.kinetic) { cues = stressCues(cues); return { cues, text: cues.map((c) => c[2]).join("\n") }; } const strong = s.strong?.length ? s.strong : numbersIn(cues); cues = stressCues(starCues(cues, strong));
     const m = momentLayers(s.moments || [], cues, { start: out.start, dur: out.dur, clips, uid }); layers.push(...m.layers.map((l) => (wide && l.role === "sketch" ? { ...l, y: 0.6 } : l))); (checked.problems ||= []).push(...m.problems); return { cues, text: cues.map((c) => c[2]).join("\n"), look: "kinetic", hot: false, ...(style.quiet ? { quiet: true } : {}), ...(m.skip.length ? { skip: m.skip } : {}) }; };
   const from = new Map(), media = new Map(clips.map((c) => [c.media.id, c.media])), wide = format === "video";
   let lastMove = null; return checked.scenes.map((s, i) => {
