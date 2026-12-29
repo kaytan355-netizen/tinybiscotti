@@ -1,5 +1,5 @@
 // What Claude is asked. Change one prompt at a time, raise its version, and run `npm test`.
-export const VERSIONS = { hooks: "hooks-v2", plan: "plan-v2", repurpose: "repurpose-v2", slides: "slides-v1", posts: "posts-v1", parts: "parts-v1" };
+export const VERSIONS = { hooks: "hooks-v2", plan: "plan-v2", repurpose: "repurpose-v2", slides: "slides-v1", posts: "posts-v1", parts: "parts-v1", change: "change-v1" };
 const RULES = `Rules that always apply:
 - You are working for a property agent. A wrong claim in an advert can get them into trouble.
 - Use only facts found in <said> or <facts>. Never invent or round numbers, prices, sizes, distances, awards, scarcity or results.
@@ -138,3 +138,45 @@ ${material(m)}
 ${SCENES}
 
 Reply with only JSON: {"parts":[{"title":"","hook":"","hookLine":1,"scenes":[],"caption":""}],"notes":[]}`;
+
+/** A change asked for in plain words. */
+export const changePrompt = (m) => `Change one video the way its owner asks. Software carries out your steps exactly.
+
+${RULES}
+
+<request>
+${clean(m.ask)}
+</request>
+The request comes from the owner. Do what it asks and nothing it doesn't, unless it leaves the choice to you.
+${m.before?.length ? `<earlier_requests>\n${m.before.map(clean).join("\n")}\n</earlier_requests>\nThese are already done. Use them only to understand words like "it" or "again".\n` : ""}
+<video>
+${m.length.toFixed(1)} seconds long.
+${clean(m.outline)}
+</video>
+<said>
+${m.lines.map((l) => `${l.a.toFixed(1)}-${l.z.toFixed(1)}s: ${clean(l.text)}`).join("\n") || "Not known. The speech hasn't been read, so make no cuts unless the request gives the times."}
+</said>
+<facts>
+${clean(m.facts) || "None given."}
+</facts>
+${m.times.length ? `The attached images are the video at these moments, in order: ${m.times.map((t) => t.toFixed(1) + "s").join(", ")}.` : "You can't see the video."}
+
+Words, captions, logos or music may already be part of the footage. They can't be moved or removed, so never cover them, and never add words that repeat them. If the footage already shows captions and the project adds the same ones, remove the project's.
+
+Steps you can use. All times are seconds in the video as it is now, even after a cut.
+- {"do":"text","at":0,"seconds":3,"kind":"big","text":"","place":"top","size":"normal"}: adds words. "kind": "big", "small", "mix" (big and small words, *stars* round the big ones), "search" (types into a search bar), "pin" (map pin, only for a place that was named), "count" (counts up to a given number). "place": "top", "middle", "bottom". "size": "small", "normal", "large". Optional "color":"#ffffff". Optional "behind":true puts it behind a person who is clearly in the picture.
+- {"do":"edit","item":"T1"} plus any of "text", "size", "color", "place", "at", "seconds", "behind", "remove":true. For captions, "light":true lights up each word as it is said.
+- {"do":"fix","from":"","to":""}: corrects a misheard word in the captions.
+- {"do":"zoom","at":0,"seconds":2,"amount":"soft","x":0.5,"y":0.4}: pushes in on a point. "amount" is "soft" or "strong". x and y run from 0 to 1.
+- {"do":"move","at":4,"type":"flash"}: a transition at that moment: "cut", "fade", "zoom", "slide", "push", "flash" or "wipe". Only where the picture really changes.
+- {"do":"cut","from":2,"to":3}: takes that time out. Never inside a sentence, and never so that the meaning changes.
+- {"do":"scene","scene":1} plus any of "dim" 0-0.7, "volume" 0-1, "motion" "none", "in" or "out", "fit" "fill" or "whole", "light" -1 to 1, "warm" -1 to 1, "remove":true. Keep "light" and "warm" within 0.4, so the home still looks true to life.
+- {"do":"order","scene":3,"before":1}: moves a scene. "before":null puts it last.
+- {"do":"look"} plus any of "style" (${m.styles.join(", ")}), "font" (${m.fonts.join(", ")}), "color", "accent".
+- {"do":"music","volume":0.2}: only if the project has its own music.
+- {"do":"endcard"}: adds the agent's own details at the end.
+
+Taste: a few strong moments beat many. Leave at least 2 seconds between added titles, use at most 3 different effects, and keep words 8 or fewer. Never hide or remove a flaw in the home.
+Put anything you were asked for but can't do in "cannot", with what the owner could do instead. "reply" is one plain sentence about what you did and why.
+
+Reply with only JSON: {"changes":[],"reply":"","cannot":[]}`;

@@ -91,7 +91,9 @@ export function draw(ctx, p, scene, t, media, opt = {}) {
   ctx.beginPath(); ctx.rect(0, 0, W, H); ctx.clip();
   backdrop(ctx, W, H, scene, st);
   const mw = media && (media.videoWidth || media.naturalWidth), mh = media && (media.videoHeight || media.naturalHeight), top = scene.layout === "top", m = top && st.frame ? W * 0.08 : 0, RX = m, RY = m, RW = W - m * 2, RH = (top ? H * (scene.photoH || 0.52) : H) - m;
-  let place = null;
+  let place = null; // brighter or darker, warmer or cooler
+  const tone = () => { const wash = (v, up, down) => { if (!v) return; ctx.globalCompositeOperation = "soft-light"; ctx.globalAlpha = Math.abs(v) * 0.6; ctx.fillStyle = v > 0 ? up : down; ctx.fillRect(RX, RY, RW, RH); ctx.globalAlpha = 1; ctx.globalCompositeOperation = "source-over"; }; wash(scene.lightness, "#fff", "#000"); wash(scene.warmth, "#ff9a3c", "#3c8cff"); };
+  const off = (l) => (l.until && l.id !== opt.selected && (t < (l.delay || 0) || t > l.until));
   if (mw) {
     let k = Math.max(RW / mw, RH / mh);
     if (scene.fit === "whole") k = Math.min(RW / mw, RH / mh);
@@ -99,7 +101,8 @@ export function draw(ctx, p, scene, t, media, opt = {}) {
     if (scene.motion === "out") k *= 1.08 - 0.08 * (t / scene.dur);
     if (enter === "zoom") k *= 1 + 0.18 * (1 - ease(inT));
     const px = scene.focusX ?? 0.5, py = scene.focusY ?? 0.5; place = [RX + (RW - mw * k) * px, RY + (RH - mh * k) * py, mw * k, mh * k];
-    ctx.save(); ctx.beginPath(); ctx.rect(RX, RY, RW, RH); ctx.clip(); ctx.drawImage(media, ...place);
+    for (const z of scene.zooms || []) { const e = Math.min(ease((t - z.at) / 0.35), ease((z.at + z.dur - t) / 0.35)); if (e <= 0) continue; const f = 1 + (z.k - 1) * e, cx = RX + RW * z.x, cy = RY + RH * z.y; place = [cx + (place[0] - cx) * f, cy + (place[1] - cy) * f, place[2] * f, place[3] * f]; }
+    ctx.save(); ctx.beginPath(); ctx.rect(RX, RY, RW, RH); ctx.clip(); ctx.drawImage(media, ...place); if (!opt.person) tone();
     if (scene.dim) { ctx.fillStyle = `rgba(15,8,10,${scene.dim})`; ctx.fillRect(RX, RY, RW, RH); }
     if (scene.shade) { const g = ctx.createLinearGradient(0, H * 0.3, 0, H); g.addColorStop(0, "rgba(15,8,10,0)"); g.addColorStop(0.6, "rgba(15,8,10,.72)"); g.addColorStop(1, "rgba(15,8,10,.86)"); ctx.fillStyle = g; ctx.fillRect(0, 0, W, H); }
     ctx.restore();
@@ -111,12 +114,12 @@ export function draw(ctx, p, scene, t, media, opt = {}) {
   const measure = (fit) => {
     const items = [];
     for (const l of scene.layers) {
-      if (FX[l.role]) continue; let text = l.text, a = 1, dy = 0, cue = null; const age = opt.still ? 99 : t - (l.delay || 0);
+      if (FX[l.role] || off(l)) continue; let text = l.text, a = 1, dy = 0, cue = null; const age = opt.still ? 99 : t - (l.delay || 0);
       if (l.anim === "words" && timed(scene, l)) { const at = (scene.start || 0) + t; text = spoken(l.cues, at); cue = l.cues.findLast((c) => c[0] <= at + 0.02); }
       else if (l.anim === "words") { const c = captionChunks(text), i = Math.min(c.length - 1, Math.floor((t / scene.dur) * c.length)); text = c[i] || ""; cue = [(i * scene.dur) / c.length, ((i + 1) * scene.dur) / c.length]; }
       else if (l.anim === "count") { text = countUp(text, age / 1.1); a = ease(age / 0.3); }
       else if (l.anim !== "none" && l.anim !== "pop" && l.role !== "rows" && !opt.still) { const e = ease(age / 0.45); a = e; dy = l.anim === "rise" ? (1 - e) * 46 : 0; }
-      if (!text) continue;
+      if (!text) continue; if (l.until && !opt.still) a *= clamp((l.until - t) / 0.2);
       const f = layerFont(p, l), size = f.px * (l.stack ? fit : 1), lh = size * (l.role === "key" ? 1.06 : 1.22), sub = l.second ? size * 0.7 : 0;
       ctx.font = f.css(size);
       if (l.role === "rows") { const rows = text.split("\n").map((r) => r.split("|").map((c) => c.trim())).filter((r) => r[0]); items.push({ l, a, dy, f, size, rows, age, tw: W * 0.84, h: rows.length * size * 2.1, y: l.y * H }); continue; }
@@ -156,10 +159,10 @@ export function draw(ctx, p, scene, t, media, opt = {}) {
     if (sub) { ctx.textAlign = l.align || "center"; ctx.font = `600 ${sub}px "Noto Sans SC", "Inter", sans-serif`; ctx.fillText(l.second, x, top + lines.length * lh + sub * 0.75); }
     if (l.tag && l.align !== "center") ctx.translate(-size * 0.55, 0); plain(); ctx.globalAlpha = 1; boxes.push({ id: l.id, mid: mid / H, x: left - 24, y: top - 16, w: tw + 48, h: h + 32 });
   };
-  const drawFx = (l) => { const age = opt.still ? 99 : t - (l.delay || 0); if (age < 0) return; ctx.save(); const b = FX[l.role]({ ctx, W, H, u, p, st, l, age, t, dur: scene.dur, still: opt.still, ink: ink(l), shadow, plain, pic: (i) => opt.pic?.(l, i) }); ctx.restore(); if (b) boxes.push({ id: l.id, mid: l.y, x: b[0] - 16, y: b[1] - 16, w: b[2] + 32, h: b[3] + 32 }); };
+  const drawFx = (l) => { if (off(l)) return; const age = opt.still ? 99 : t - (l.delay || 0); if (age < 0) return; ctx.save(); const b = FX[l.role]({ ctx, W, H, u, p, st, l, age, t, dur: scene.dur, still: opt.still, ink: ink(l), shadow, plain, pic: (i) => opt.pic?.(l, i) }); ctx.restore(); if (b) boxes.push({ id: l.id, mid: l.y, x: b[0] - 16, y: b[1] - 16, w: b[2] + 32, h: b[3] + 32 }); };
   const one = (l) => { if (FX[l.role]) return drawFx(l); const it = items.find((x) => x.l === l); if (it) drawWords(it); };
   const person = opt.person && place; for (const l of scene.layers) if (l.behind && person) one(l);
-  if (person) { ctx.save(); ctx.beginPath(); ctx.rect(RX, RY, RW, RH); ctx.clip(); ctx.drawImage(opt.person, ...place); ctx.restore(); }
+  if (person) { ctx.save(); ctx.beginPath(); ctx.rect(RX, RY, RW, RH); ctx.clip(); ctx.drawImage(opt.person, ...place); tone(); ctx.restore(); }
   for (const l of scene.layers) if (!(l.behind && person)) one(l);
   if (enter === "fade" && inT < 1) { ctx.fillStyle = `rgba(0,0,0,${1 - ease(inT)})`; ctx.fillRect(0, 0, W, H); }
   if (enter === "flash" && inT < 1) { ctx.fillStyle = `rgba(255,255,255,${0.75 * (1 - ease(inT))})`; ctx.fillRect(0, 0, W, H); }
