@@ -1,6 +1,6 @@
 // The storyboard: every version laid out shot by shot, so someone can see and change the plan before any video is made.
 import { thumb, loadFonts } from "./engine.js"; import { frame } from "./assist.js"; import { loadMedia } from "./player.js"; import { PROPS } from "./props.js"; import { effect } from "./effects.js";
-export const TRIO = { talk: ["show-v1", "presenter-v1", "rooms-v1"], quiet: ["clean-explainer-v1", "quick-tour-v1", "storyteller-v1"] };
+export const TRIO = { talk: ["grand-v1", "show-v1", "presenter-v1"], quiet: ["clean-explainer-v1", "quick-tour-v1", "storyteller-v1"] };
 const picture = async (blob) => { const i = new Image(), u = URL.createObjectURL(blob); i.src = u; try { await i.decode(); return i; } catch { return null; } finally { setTimeout(() => URL.revokeObjectURL(u), 5000); } };
 const kept = new Map(), once = (key, make) => { if (!kept.has(key)) kept.set(key, make().catch(() => null)); return kept.get(key); };
 /** A picture of what a scene looks like part-way through. */
@@ -28,6 +28,6 @@ export function showStoryboards({ dlg, esc, versions, notes = [], wish = "", for
     dlg.showModal(); dlg.scrollTop = 0; dlg.onclose = () => { if (dlg.open) return; /* the progress box closing, not this */ dlg.onclose = null; ok(answer); };
     dlg.querySelector("#sb-go").onclick = () => { answer = { go: true }; dlg.close(); }; dlg.querySelector("#shut").onclick = () => dlg.close();
     const w = dlg.querySelector("#sb-wish"), again = () => { if (!w.value.trim()) return w.focus(); answer = { wish: w.value.trim() }; dlg.close(); }; dlg.querySelector("#sb-again").onclick = again; w.onkeydown = (e) => { if (e.key === "Enter") { e.preventDefault(); again(); } };
-    (async () => { for (const c of dlg.querySelectorAll("[data-f]")) { if (!c.isConnected || !dlg.open) return; const [n, i] = c.dataset.f.split(":"); await scenePicture(c, { format, style: versions[n].style, baked, ownCaps }, versions[n].scenes[i]).catch((e) => console.error("Storyboard:", e)); } })();
+    (async () => { for (const c of dlg.querySelectorAll("[data-f]")) { if (!c.isConnected || !dlg.open) return; const [n, i] = c.dataset.f.split(":"); await scenePicture(c, { format, style: versions[n].style, scenes: versions[n].scenes, baked, ownCaps }, versions[n].scenes[i]).catch((e) => console.error("Storyboard:", e)); } })();
   });
 }

@@ -1,6 +1,6 @@
 // Changes asked for in plain words. Claude answers with a list of small steps; each one is checked here and applied to a copy,
 // so a bad answer can never damage the project. All times are seconds in the video as it was when the change was asked for.
-import { inThousands } from "./numbers.js"; import { FORMATS, STYLES, FONTS, ROLE_SIZE } from "./data.js";
+import { cutScene } from "./cut.js"; import { inThousands } from "./numbers.js"; import { FORMATS, STYLES, FONTS, ROLE_SIZE } from "./data.js";
 import { draw, total, loadFonts } from "./engine.js";
 import { loadMedia } from "./player.js";
 import { assistant } from "./assist.js";
@@ -15,14 +15,7 @@ const r2 = (n) => +n.toFixed(2), num = (v, a, b, d) => (v !== null && v !== "" &
 const PLACE = { top: 0.22, middle: 0.45, bottom: 0.68 }, SIZE = { small: 0.72, normal: 1, large: 1.3 }, MOVES = Object.keys(TURNS), KINDS = { big: "key", small: "small", mix: "mix", search: "search", pin: "pin", count: "key" };
 const secs = (n) => `${(+n).toFixed(1)}s`;
 
-/** Cuts a scene in two at `t` seconds in. Words, zooms and b-roll carry on where they were. */
-export function cutScene(s, t, uid) {
-  const a = { ...s, dur: r2(t) }, b = { ...JSON.parse(JSON.stringify(s)), id: uid(), dur: r2(s.dur - t), enter: "cut" }; delete b.hook; if (s.media?.kind === "video") b.start = r2((s.start || 0) + t); if (b.cover?.media.kind === "video") b.cover.start = r2((s.cover.start || 0) + t);
-  a.layers = s.layers.filter((l) => (l.delay || 0) < t).map((l) => { const n = { ...l }; if (n.until >= t) delete n.until; return n; });
-  b.layers = b.layers.filter((l) => !l.until || l.until > t).map((l) => { const d = l.delay || 0; if (d >= t) l.delay = r2(d - t); else { delete l.delay; if (l.anim !== "words") l.anim = "none"; } if (l.until) l.until = r2(l.until - t); l.id = uid(); return l; });
-  if (s.zooms) { a.zooms = s.zooms.filter((z) => z.at < t).map((z) => ({ ...z, dur: r2(Math.min(z.dur, t - z.at)) })); b.zooms = s.zooms.filter((z) => z.at + z.dur > t).map((z) => ({ ...z, at: r2(Math.max(0, z.at - t)), dur: r2(z.at + z.dur - Math.max(t, z.at)) })); }
-  return [a, b];
-}
+export { cutScene };
 const spans = (p) => { let at = 0; return p.scenes.map((s) => { const x = { s, a: at, z: at + s.dur }; at = x.z; return x; }); };
 /** Where each spoken line falls in the finished video. */
 export function spokenAt(p) {
@@ -73,12 +66,12 @@ export function applyChanges(raw, p, { uid, ask = "", brand = null, endCard = nu
   for (const c of of("captions")) { // all the captions at once
     if (["studio", "video"].includes(c.whose)) { q.ownCaps = c.whose === "studio" ? "studio" : undefined; done.push(c.whose === "studio" ? "The video's own captions are covered" : "The video's own captions are back"); } const all = q.scenes.flatMap((s) => s.layers.filter((l) => l.anim === "words").map((l) => ({ s, l }))); if (!all.length) { if (!c.whose) problems.push("There are no captions to change yet. Use Read what I say first."); continue; }
     if (c.remove === true) { for (const s of q.scenes) s.layers = s.layers.filter((l) => l.anim !== "words"); done.push("Took off the captions"); continue; } const was = JSON.stringify(all.map((x) => x.l));
-    for (const { s, l } of all) { if (SIZE[c.size]) l.size = Math.round((ROLE_SIZE.caption || 84) * SIZE[c.size]); if (PLACE[c.place]) { l.y = PLACE[c.place]; delete l.stack; delete s.flow; } if (hex(c.color)) l.color = c.color; if (FONTS.includes(c.font)) l.font = c.font; if (["duo", "kinetic"].includes(c.look)) l.look = c.look; else if (c.look === "plain") delete l.look; } if (JSON.stringify(all.map((x) => x.l)) !== was) done.push("Changed all the captions");
+    for (const { s, l } of all) { if (SIZE[c.size]) l.size = Math.round((ROLE_SIZE.caption || 84) * SIZE[c.size]); if (PLACE[c.place]) { l.y = PLACE[c.place]; delete l.stack; delete s.flow; } if (hex(c.color)) l.color = c.color; if (FONTS.includes(c.font)) l.font = c.font; if (["duo", "kinetic", "build"].includes(c.look)) l.look = c.look; else if (c.look === "plain") delete l.look; } if (JSON.stringify(all.map((x) => x.l)) !== was) done.push("Changed all the captions");
   }
   const caps = q.scenes.flatMap((s) => s.layers.filter((l) => l.anim === "words").map((l) => ({ s, l })));
   for (const c of of("words")) {
     if (!caps.length) { problems.push("There are no captions to change yet. Use Read what I say first."); continue; } const strong = (Array.isArray(c.strong) ? c.strong : []).filter((x) => typeof x === "string").slice(0, 60);
-    for (const { l } of caps) { if (c.moving === false) { delete l.look; delete l.skip; } else { if (l.look !== "kinetic") l.look = "duo"; l.hot = false; } if (strong.length && l.cues) { l.cues = starCues(l.cues, strong); l.text = l.cues.map((k) => k[2]).join("\n"); } } done.push(c.moving === false ? "Captions are plain again" : "Captions now move with your voice");
+    for (const { l } of caps) { if (c.moving === false) { delete l.look; delete l.skip; } else { if (!["kinetic", "build"].includes(l.look)) l.look = "duo"; l.hot = false; } if (strong.length && l.cues) { l.cues = starCues(l.cues, strong); l.text = l.cues.map((k) => k[2]).join("\n"); } } done.push(c.moving === false ? "Captions are plain again" : "Captions now move with your voice");
   }
   for (const c of of("moment")) {
     if (!SHOWS.includes(c.show) || typeof c.say !== "string") continue; const x = caps.find(({ s, l }) => { const h = l.cues && findSaid(l.cues, c.say); return h && h.at >= (s.start || 0) - 0.05 && h.at < (s.start || 0) + s.dur - 0.3; }); if (!x) { problems.push(`"${str(c.say, 40)}" isn't something you say, so nothing was shown for it.`); continue; }

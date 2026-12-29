@@ -17,7 +17,7 @@ export async function lookAtPeople(clips, signal) {
 /** Applies both to scenes that were just made. A framing someone chose is kept. */
 export function framePeople(scenes, format) {
   let last = null; for (const s of scenes) {
-    const film = s.cover && s.media?.kind === "video" && seen.get(s.media.id), there = film && film.spots.filter((p) => p.t >= (s.start || 0) - 0.2 && p.t <= (s.start || 0) + s.dur + 0.2).length; if (there) delete s.cover; // never swap out a shot the presenter is in
+    const film = s.cover && !s.cutaway && s.media?.kind === "video" && seen.get(s.media.id), there = film && film.spots.filter((p) => p.t >= (s.start || 0) - 0.2 && p.t <= (s.start || 0) + s.dur + 0.2).length; if (there) delete s.cover; // never swap out a shot the presenter is in
     const look = s.media?.kind === "video" && !s.cover && seen.get(s.media.id); if (!look) continue; const from = s.start || 0, spots = look.spots.filter((p) => p.t >= from - look.step / 2 && p.t <= from + s.dur + look.step / 2), size = look.spots[0], tight = !s.fit && size && tooTight({ kind: "video", w: size.w, h: size.h }, FORMATS[format]); if (tight) { s.fit = "whole"; s.soft = true; } const f = frameFor(spots, size?.w, size?.h, FORMATS[format], s.fit === "whole"); if (!f) continue;
     if (s.focusX === undefined && s.fit !== "whole") s.focusX = last && last.id === s.media.id && Math.abs(last.x - f.focusX) < 0.08 ? last.x : f.focusX; last = { id: s.media.id, x: s.focusX ?? 0.5 };
     heads.set(s, { ...f, spots, size, step: look.step }); if (s.layout === "top") continue; for (const l of s.layers || []) if (l.role === "caption") l.y = captionSpot(l.y, f);
@@ -28,7 +28,9 @@ function besideHead(l, s, { spots, size, step }, F) {
   const a = (s.start || 0) + (l.delay || 0) - step, b = (s.start || 0) + (l.until ?? s.dur) + step, near = spots.filter((p) => p.t >= a && p.t <= b), f = frameFor(near, size.w, size.h, F, s.fit === "whole"); if (!f) return;
   if (f.top >= 0.3) { l.x = 0.5; l.y = +(f.top - 0.07).toFixed(3); return; } const wide = size.w * (s.fit === "whole" ? Math.min : Math.max)(F.w / size.w, F.h / size.h), x = near.reduce((n, p) => n + p.x, 0) / near.length, at = (x * wide - (wide - F.w) * (s.fit === "whole" ? 0.5 : s.focusX ?? 0.5)) / F.w; l.x = at > 0.5 ? 0.24 : 0.76;
 }
+/** True for a clip with someone in the picture most of the time. */
+const presenting = (m) => { const x = seen.get(m?.id); return !!x && x.spots.length * x.step > (m.length || 0) * 0.6; };
 /** Gives the captions one fixed place for the whole video. They only move for a shot where that would cover a face. Labels are moved off faces too. */
 export function steadyCaptions(scenes, format) {
-  if (format !== "reel") return scenes; const f = scenes.map((s) => heads.get(s)), y = oneSpot(scenes, f); scenes.forEach((s, i) => { if (s.layout !== "top") for (const l of s.layers || []) if (l.role === "typed" && f[i] && !l.arrow && l.by !== "hand") besideHead(l, s, f[i], FORMATS[format]); else if (l.role === "caption" && l.by !== "hand") l.y = captionSpot(y, f[i], 0.07); }); return scenes;
+  if (format !== "reel") return scenes; const f = scenes.map((s) => heads.get(s)), build = scenes.some((s) => s.layers?.some((l) => l.look === "build")), half = build ? 0.1 : 0.07, y = oneSpot(scenes, f, build ? 0.62 : 0.68, half); scenes.forEach((s, i) => { if (s.layout !== "top") for (const l of s.layers || []) if (l.role === "typed" && f[i] && !l.arrow && l.by !== "hand") besideHead(l, s, f[i], FORMATS[format]); else if (l.role === "caption" && l.low) l.y = 0.75; else if (l.role === "caption" && l.by !== "hand") l.y = !build || presenting(s.media) ? captionSpot(y, f[i], half) : y; /* a hand or a pet in a room shot is no reason to jump about */ }); return scenes;
 }

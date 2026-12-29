@@ -1,5 +1,5 @@
 // Asks Claude for hooks, edit plans and post ideas. The answers are checked in plan.js before anything is used.
-import { clipsOf, linesOf } from "./plan.js";
+import { clipsOf, linesOf } from "./plan.js"; import { tidyLines } from "./tidy.js"; import { pauseLimit } from "./brief.js";
 import { loadMedia } from "./player.js";
 let ask;
 export const assistant = () => (ask ??= window.claude?.use ? window.claude.use("sample").catch(() => null) : Promise.resolve(null));
@@ -13,13 +13,14 @@ export async function frame(m, at = Math.min((m.length || 2) / 2, 5), size = 640
   if (el.play) { el.removeAttribute("src"); el.load(); }
   return new Promise((r) => c.toBlob(r, "image/jpeg", 0.8));
 }
-export async function gather(p, onStep, signal) {
-  const clips = clipsOf(p), lines = linesOf(p), frames = [], images = [], sample = await assistant(); if (!sample) throw new Error("tinybiscotti can't be reached from here. Open your studio from its own link.");
-  const max = (await sample.limits().catch(() => null))?.images?.maxCount || 0;
+/** Everything a plan needs. Pauses, "um"s and stutters are taken out of the words here, so no plan can bring them back. With `alone` it carries on when tinybiscotti can't be reached. */
+export async function gather(p, onStep, signal, alone = false) {
+  const clips = clipsOf(p), { lines, cut } = tidyLines(linesOf(p), p.quiet, { gap: pauseLimit(p.asked) }), frames = [], images = [], sample = await assistant(); if (!sample && !alone) throw new Error("tinybiscotti can't be reached from here. Open your studio from its own link.");
+  const max = sample && (await sample.limits().catch(() => null))?.images?.maxCount || 0;
   for (const c of clips.slice(0, max)) { if (signal.aborted) return null; onStep("Looking at your clips"); const b = await frame(c.media); if (b) { frames.push(c.id); images.push(b); } }
   const spoken = lines.map((l) => l.text).join(" ");
-  return { clips, lines, frames, images, facts: p.facts || "", source: spoken + " " + (p.facts || "") };
+  return { clips, lines, cut, frames, images, facts: p.facts || "", source: spoken + " " + (p.facts || "") };
 }
 export async function claude(prompt, images, signal) {
-  const sample = await assistant(); return sample.json(prompt, { signal, cache: false, ...(images.length ? { images } : {}) });
+  const sample = await assistant(); if (!sample) throw new Error("tinybiscotti can't be reached from here."); return sample.json(prompt, { signal, cache: false, ...(images.length ? { images } : {}) });
 }

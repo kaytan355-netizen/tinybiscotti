@@ -1,6 +1,6 @@
 // Speech to captions. Reads a clip's sound, sends it to speech/worker.js, and turns the words into timed lines.
 export const LANGUAGES = [["english", "English"], ["chinese", "Chinese"], ["malay", "Malay"], ["tamil", "Tamil"], ["hindi", "Hindi"], ["indonesian", "Indonesian"], ["japanese", "Japanese"], ["korean", "Korean"], ["thai", "Thai"], ["vietnamese", "Vietnamese"], ["spanish", "Spanish"], ["french", "French"]];
-import { thousands } from "./numbers.js"; import { wholeNames } from "./phrases.js"; import { wordTimes } from "./motion.js";
+import { thousands } from "./numbers.js"; import { wholeNames } from "./phrases.js"; import { wordTimes } from "./motion.js"; import { silences } from "./tidy.js";
 let worker = null, seq = 0;
 export function stopListening() { worker?.terminate(); worker = null; }
 
@@ -12,9 +12,9 @@ async function soundOf(file) {
   for (let c = 0; c < n; c++) { const d = buf.getChannelData(c); for (let i = 0; i < d.length; i++) out[i] += d[i] / n; }
   return out;
 }
-/** Resolves with cues: [start, end, words], in seconds from the start of the clip. */
+/** Resolves with cues: [start, end, words], in seconds from the start of the clip. The list also carries `quiet`, the silences in the clip. */
 export async function transcribe(file, language, onProgress, signal) {
-  onProgress("sound", 0); const audio = await soundOf(file); if (signal.aborted) return null;
+  onProgress("sound", 0); const audio = await soundOf(file); if (signal.aborted) return null; const quiet = silences(audio);
   worker ??= new Worker(new URL("speech/worker.js", import.meta.url), { type: "module" });
   const id = ++seq, w = worker;
   return new Promise((ok, no) => {
@@ -23,7 +23,7 @@ export async function transcribe(file, language, onProgress, signal) {
     w.onmessage = ({ data: d }) => {
       if (d.load !== undefined) return onProgress("load", d.load);
       if (d.id !== id) return;
-      if (d.error) { console.error("Speech:", d.error); stopListening(); no(new Error("The speech tool stopped working. Reload the page and try again.")); } else if (d.words) ok(toCues(d.words)); else onProgress("listen", d.step);
+      if (d.error) { console.error("Speech:", d.error); stopListening(); no(new Error("The speech tool stopped working. Reload the page and try again.")); } else if (d.words) ok(Object.assign(toCues(d.words), { quiet })); else onProgress("listen", d.step);
     };
     w.postMessage({ id, audio, language }, [audio.buffer]);
   });
@@ -33,6 +33,7 @@ const size = (t) => [...t].reduce((n, c) => n + (/[\u3000-\u9fff\uac00-\ud7af\uf
 export function toCues(words) {
   const cues = []; let c = null; // big numbers get their commas at the end
   for (let [s, e, raw] of words) {
+    if (c && /^[,.]\d/.test(raw) && /\d$/.test(c[2])) { c[2] += raw; c[1] = e; continue; } // "3" and ",000" are one number
     const lead = raw.match(/^\s*[,，、。.!?！？;；:：]+/)?.[0]; // punctuation belongs to the line before
     if (lead) { if (cues.length) cues.at(-1)[2] += lead.trim(); raw = raw.slice(lead.length); }
     if (!raw.trim() || /^\s*[[(♪*]/.test(raw)) continue;

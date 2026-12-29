@@ -2,7 +2,7 @@
 /** name, what it's good for, seconds, the sound it makes. */
 export const TURNS = {
   burn: ["Film burn", "Warm light sweeps across", 0.66, "whoosh"], glitch: ["Mask glitch", "The next room flashes in white", 0.42, "glitch"], flash: ["Camera flash", "A quick burst of light", 0.32, "shutter"], blackout: ["Blackout", "A hand covers the lens", 0.74, "thump"], whip: ["Whip pan", "A fast blur sideways", 0.42, "whoosh"],
-  rush: ["Rush in", "A fast blur forwards", 0.42, "whoosh"], slide: ["Slide across", "", 0.38, ""], push: ["Push up", "", 0.42, ""], zoom: ["Quick zoom", "", 0.3, ""], fade: ["Fade in", "", 0.3, ""], wipe: ["Before and after", "", 1.1, ""], cut: ["Straight cut", "", 0, ""],
+  bloom: ["Soft white", "The picture melts into light, then the next one", 0.6, "swish"], rush: ["Rush in", "A fast blur forwards", 0.42, "whoosh"], slide: ["Slide across", "", 0.38, ""], push: ["Push up", "", 0.42, ""], zoom: ["Quick zoom", "", 0.3, ""], fade: ["Fade in", "", 0.3, ""], wipe: ["Before and after", "", 1.1, ""], cut: ["Straight cut", "", 0, ""],
 };
 const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v)), soft = (v) => { v = clamp(v); return v * v * (3 - 2 * v); };
 let sheet, mini; const make = (w, h) => { const c = document.createElement("canvas"); c.width = w; c.height = h; return c; };
@@ -18,6 +18,9 @@ function shapes(ctx, W, person, place) {
 export function drawTurn(ctx, kind, k, { W, H, prev, person, place }) {
   const old = (a = 1) => { if (!prev) return; ctx.globalAlpha = a; ctx.drawImage(prev, 0, 0, W, H); ctx.globalAlpha = 1; }; ctx.save(); ctx.shadowColor = "transparent"; ctx.globalCompositeOperation = "source-over";
   if (kind === "flash") { if (k < 0.34) old(); const a = k < 0.34 ? 0.35 + 0.5 * soft(k / 0.34) : 0.88 * (1 - soft((k - 0.34) / 0.66)); ctx.fillStyle = `rgba(255,253,248,${a})`; ctx.fillRect(0, 0, W, H); }
+  if (kind === "bloom") { // the old picture glows until it is white, then the new one comes through
+    if (k < 0.42) { old(); if (prev) { ctx.globalCompositeOperation = "lighter"; ctx.globalAlpha = soft(k / 0.42) * 0.7; ctx.drawImage(prev, -W * 0.015, -H * 0.015, W * 1.03, H * 1.03); ctx.globalAlpha = 1; ctx.globalCompositeOperation = "source-over"; } }
+    const a = k < 0.42 ? soft(k / 0.42) : 1 - soft((k - 0.42) / 0.58); ctx.fillStyle = `rgba(255,252,246,${a})`; ctx.fillRect(0, 0, W, H); }
   if (kind === "burn") { // light leaks in from the left over the old picture, fills the frame, then drains away and leaves the new one
     const turn = 0.42; if (k < turn) old(); const x = k < turn ? soft(k / turn) * W * 1.35 : W * 1.35 * (1 - soft((k - turn) / (1 - turn))), wob = Math.sin(k * 23) * W * 0.03, edge = W * 0.34;
     const light = (mode, stops, a) => { const g = ctx.createLinearGradient(x + wob - W * 1.4, 0, x + wob, H * 0.05); for (const [at, c] of stops) g.addColorStop(at, c); ctx.globalCompositeOperation = mode; ctx.globalAlpha = a; ctx.fillStyle = g; ctx.fillRect(0, 0, W, H); };
@@ -39,13 +42,15 @@ export function drawTurn(ctx, kind, k, { W, H, prev, person, place }) {
 const ROOM = /\b(living|dining|kitchen|master|bed ?rooms?|bath ?rooms?|toilet|ensuite|balcony|patio|garden|yard|pool|study|garage|porch|outdoors?|outside|alfresco|roof ?top|terrace|hallway|entrance|lobby|upstairs|downstairs|basement|gym|laundry|store ?room|wardrobe|level \w+|floor above)\b/i;
 /** The part of the home a scene talks about, or "". */
 export const roomOf = (s) => (ROOM.exec((s.layers || []).filter((l) => l.role === "caption").map((l) => l.text).join(" ").replace(/\*/g, ""))?.[1] || "").toLowerCase().replace(/s$|\s/g, "");
-const SETS = { "presenter-v1": ["whip", "burn", "glitch", "blackout"], "rooms-v1": ["burn", "flash", "blackout"], "show-v1": ["flash", "burn", "glitch"], "quick-tour-v1": ["whip", "flash", "glitch", "rush"], "storyteller-v1": ["burn", "fade"], "clean-explainer-v1": ["fade"] };
-/** The scenes that start in another part of the home, or on other footage. */
+const SETS = { "neat-v1": ["fade", "bloom"], "grand-v1": ["bloom", "whip", "burn", "rush", "flash"], "presenter-v1": ["whip", "burn", "glitch", "blackout"], "rooms-v1": ["burn", "flash", "blackout"], "show-v1": ["flash", "burn", "glitch"], "quick-tour-v1": ["whip", "flash", "glitch", "rush"], "storyteller-v1": ["burn", "bloom", "fade"], "clean-explainer-v1": ["fade", "bloom"] };
+/** How far the footage jumps between two scenes of the same clip, in seconds. Playing straight on is 0. */
+export const leap = (was, s) => (was?.media && was.media.id === s.media?.id && Number.isFinite(was.start) && Number.isFinite(s.start) ? Math.abs(s.start - was.start - was.dur) : 0);
+/** The scenes that start in another part of the home, on other footage, or well away from where the last one stopped. */
 export function roomChanges(scenes) {
-  let room = ""; return scenes.filter((s, i) => { const here = roomOf(s), was = scenes[i - 1], moved = was && !was.hook && !s.end && ((here && room && here !== room) || (s.media && was.media && s.media.id !== was.media.id)); if (here) room = here; return moved; });
+  let room = ""; return scenes.filter((s, i) => { const here = roomOf(s), was = scenes[i - 1], moved = was && !was.hook && !s.end && ((here && room && here !== room) || (s.media && was.media && s.media.id !== was.media.id) || leap(was, s) > 4); if (here) room = here; return moved; });
 }
-/** Puts a transition where the video moves to another part of the home or to other footage. Never the same one twice running, and never two close together. */
+/** Puts a transition where the video moves to another part of the home or to other footage. Never the same one twice running, and never two close together. After six seconds without one, the next cut gets one. */
 export function turnRooms(scenes, style) {
-  const set = SETS[style] || SETS["show-v1"], moved = new Set(roomChanges(scenes)); let next = 0, since = 9, last = ""; for (const s of scenes) {
-    if (s.enter && s.enter !== "cut") { last = s.enter; since = 0; } else if (moved.has(s) && since >= 3) { let k = set[next++ % set.length]; if (k === last && set.length > 1) k = set[next++ % set.length]; s.enter = last = k; since = 0; } since += s.dur; } return scenes;
+  const set = SETS[style] || SETS["show-v1"], moved = new Set(roomChanges(scenes)); let next = 0, since = 9, plain = 0, last = ""; for (const [i, s] of scenes.entries()) {
+    if (s.enter && s.enter !== "cut") { last = s.enter; since = plain = 0; } else if ((moved.has(s) && since >= (style === "grand-v1" ? 2.2 : 3)) || (plain >= 6 && i && !s.end && !scenes[i - 1].hook && leap(scenes[i - 1], s) > 0.35)) { let k = set[next++ % set.length]; if (k === last && set.length > 1) k = set[next++ % set.length]; s.enter = last = k; since = plain = 0; } since += s.dur; plain += s.dur; } return scenes;
 }

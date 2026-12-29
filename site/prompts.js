@@ -1,6 +1,6 @@
 // What Claude is asked. Change one prompt at a time, raise its version, and run `npm test`.
 import { SKETCH } from "./motion.js";
-export const VERSIONS = { hooks: "hooks-v3", plan: "plan-v10", repurpose: "repurpose-v2", slides: "slides-v1", posts: "posts-v2", parts: "parts-v1", change: "change-v6" };
+export const VERSIONS = { hooks: "hooks-v3", plan: "plan-v11", repurpose: "repurpose-v2", slides: "slides-v1", posts: "posts-v2", parts: "parts-v1", change: "change-v7" };
 const RULES = `Rules that always apply:
 - You are working for a property agent. A wrong claim in an advert can get them into trouble.
 - Write big numbers in thousands: 3,000 and 3,000,000.
@@ -24,12 +24,13 @@ ${clean(facts) || "None given."}
 ${clips.map((c) => `${c.id}: ${c.media.kind}${c.media.length ? `, ${c.media.length}s` : ""}, file "${clean(c.media.name)}"${lines.some((l) => l.media === c.media.id) ? ", has the speech" : ", no speech used"}`).join("\n") || "None."}
 </clips>${frames?.length ? `\nThe attached images are one frame from each of these clips, in this order: ${frames.join(", ")}. Judge what a clip shows from its image, not its file name.` : ""}`;
 const SCENES = `Each scene is one of:
-- Speech: {"lines":[3,4],"cover":"C2","text":""}. "lines" are line numbers from <said>, in playing order. "cover" is an optional clip shown while the voice carries on.
+- Speech: {"lines":[3,4],"cover":"C2","text":""}. "lines" are line numbers from <said>, in playing order. "cover" is an optional clip shown while the voice carries on. "C2@40" starts that clip at 40 seconds.
+"cutaways" is optional and shows other footage for a moment in the middle of a line, so the picture keeps changing: [{"say":"full height mirror","clip":"C2@47","seconds":2}]. "say" is copied exactly from the scene's lines and the picture must show that very thing. Use the times in <said> to find it: footage usually shows a thing while it is being talked about.
 - A silent shot: {"clip":"C2","start":0,"seconds":3,"text":"Corner unit, facing the park"}.
 "text" is optional on-screen text, 8 words or fewer. Leave it "" when the captions already say it.
 "effect" is optional and sets how that text moves: "big" mixes large and small words (put *stars* round the word to make large), "search" types it into a search bar, "pin" drops a map pin with it (only for a place that was named), "count" counts up to a number in it (only a number that was given). Use at most three in a video, never the same one twice running.
-"move" is optional and sets how the scene starts: "cut", "fade", "zoom", "slide", "push", "flash" (a camera flash), "whip" (a fast sideways blur), "rush" (a fast blur forwards), "burn" (warm film light sweeps across), "glitch" (the next picture flashes as a white shape), "blackout" (a hand covers the lens) or "wipe". Cut inside a room. Use one of the others when the video moves to another part of the home, and never the same one twice running. Use "wipe" only between a before and an after.
-Drop filler, repeats and false starts. Never join lines so that the meaning changes. Never put a cover over a line that asks the viewer to look at what is on screen. Keep the presenter in the picture. A cover hides them, so use one only when they name a room or place that the footage doesn't show, never on the first or last line, and show photos beside them instead ("glass", "orbit", "wall", "band").`;
+"move" is optional and sets how the scene starts: "cut", "fade", "zoom", "slide", "push", "flash" (a camera flash), "whip" (a fast sideways blur), "rush" (a fast blur forwards), "burn" (warm film light sweeps across), "glitch" (the next picture flashes as a white shape), "blackout" (a hand covers the lens) "bloom" (melts through soft white) or "wipe". Cut inside a room. Use one of the others when the video moves to another part of the home, and never the same one twice running. Use "wipe" only between a before and an after.
+Drop filler, repeats and false starts. Pauses, "um"s and stutters are already cut out of <said>, so choose for meaning: when something is said twice, keep the better take, and leave out lines that trail off or were misheard into nonsense. Never join lines so that the meaning changes. Never put a cover over a line that asks the viewer to look at what is on screen. Keep the presenter in the picture. A cover hides them, so use one only when they name a room or place that the footage doesn't show, never on the first or last line, and show photos beside them instead ("glass", "orbit", "wall", "band").`;
 
 const MOMENTS = `This style adds two things to speech scenes:
 - "strong": up to 4 short phrases, copied exactly from the lines, to stress. They turn bigger and change colour. The studio already finds and stresses common selling words ("full height", "ensuite", prices, sizes, minutes, "freehold"). Add only what it could miss: a place name or something special to this home. Never praise such as "stunning".
@@ -98,7 +99,11 @@ Target length: ${m.target} seconds, plus or minus 10%.
 ${m.style.kinetic && m.share ? `The agent wants an effect on screen for about ${Math.round(m.share * 100)}% of the video, spread through it. Give each effect to the words that sell, and leave the rest of the footage clean.\n` : ""}${m.hook ? `The video already opens with this hook, so start straight after it and don't repeat it: "${clean(m.hook)}"` : "Start with the strongest line or shot."}
 An end card with the agent's details is added after your last scene, so don't write one.
 ${taste(m.taste)}Aim for a video the agent can post without touching it. Before you answer, check your plan once more: the first line makes someone stop, nothing is said twice, every cover shows what is being said, each effect lands on a word that sells, and the last line asks for one thing.
-${m.wish ? `The agent saw a first plan and asked for this change. Follow it where the footage and the rules allow, and say in "notes" if you can't:
+${m.brief ? `The agent gave these instructions for the edit when they added the footage. Follow them for pace, mood, length and what to keep. They never change the facts, and say in "notes" if the footage can't do it:
+<brief>
+${clean(m.brief)}
+</brief>
+` : ""}${m.wish ? `The agent saw a first plan and asked for this change. Follow it where the footage and the rules allow, and say in "notes" if you can't:
 <wish>
 ${clean(m.wish)}
 </wish>
@@ -221,7 +226,7 @@ Steps you can use. All times are seconds in the video as it is now, even after a
 - {"do":"words","moving":true,"strong":["3 bedrooms"]}: captions that arrive word by word with the voice, with chosen phrases bigger and in another colour. Copy the phrases exactly from what was said. "moving":false goes back to plain captions.
 - {"do":"moment","say":"6 cars","show":"number"}: something that appears the instant those words are said, copied exactly from what was said. "show" is "title" (a place name, huge, behind the presenter), "number" (a giant number with a picture in it), "sketch" with "what" (${Object.keys(SKETCH).join(", ")}: a line drawing of a possible use), "photo" with "clip" (a nearby place across the top) "object" with "clip" (a cut-out beside the presenter), "label" with "place" (left, right, top, middle) and "arrow" ([across, down] from 0 to 1, or null: a name typed on beside the thing), or "stack" with "lines" ([{"text":"this is","look":"small"},{"text":"WHAT YOU GET","look":"big"}], also "script").${m.pictures.length ? ` Pictures you can use: ${m.pictures.map((c) => `${c.id} "${clean(c.media.name)}"${c.media.kind === "video" ? ` (video, ${Math.round(c.media.length || 0)}s)` : ""}`).join(", ")}.` : " There are no pictures to use, so ask for them in \"cannot\" if one would help."}
   ${PROPS_GUIDE}
-- {"do":"captions"} plus any of "size", "place", "color", "font", "look" ("duo" clean, "kinetic" lively, "plain"), "remove":true, for all the captions at once. "whose":"studio" covers captions that came with the video and shows ours, "whose":"video" goes back to the video's own.
+- {"do":"captions"} plus any of "size", "place", "color", "font", "look" ("duo" clean, "kinetic" lively, "build" words that stack up line by line in mixed fonts, "plain"), "remove":true, for all the captions at once. "whose":"studio" covers captions that came with the video and shows ours, "whose":"video" goes back to the video's own.
 - {"do":"amount","level":"half"}: how much of the video has effects: "few", "half" or "lots". Use it for "more effects", "too busy" or "calmer". {"do":"clear"} takes every effect off and leaves the captions.
 - {"do":"sounds","volume":0.5}: the sounds effects make, 0 to 1. 0 turns them off.
 - {"do":"cover","at":4,"seconds":3,"clip":"C2","from":0}: shows another clip or photo while the voice carries on. "clip":null goes back to the main footage. Never cover the presenter unless you were asked to.

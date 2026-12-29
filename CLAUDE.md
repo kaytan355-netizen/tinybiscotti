@@ -14,6 +14,10 @@ It is a claude.ai artifact, "My studio", made of plain JavaScript modules in `si
 - `app.js` pages and editor. `engine.js` draws a frame. `player.js` plays and records. `store.js` saves. `speech.js` captions, on the device.
 - `prompts.js` what Claude is asked. `plan.js` checks answers and makes scenes; it also holds the editing styles. `assist.js` calls Claude.
 - `slides.js` slide layouts, looks, checks and zip. `maker.js` the carousel and story designer. `remind.js` reminders. `change.js` turns a plain-words request into checked steps on a copy of the project. `planner.js` the content plan page, with its topics and checks in `ideas.js`. `motion.js` holds what lands with the voice (word-by-word captions, stretched titles, picture numbers, drawings, photos across the top, typed labels, stacked lines); every moment is placed by finding the exact words in the captions, so nothing shows that wasn't said, and a photo must be one the agent added. It is used by the Presenter tour and Room by room edits in `plan.js`. `cutout.js` and `person/` put words behind a person, on the device.
+- `templates.js` the style gallery, neat to bold. The picked style is saved as `brand.edit`, is asked for before the first upload, and always leads the three versions (`versionsFor`). A new editing style must be added to a shelf there.
+- `brief.js` reads "How should it feel?" and the typed wishes into pace, pauses, length and styles. Kept in `project.asked`.
+- `tidy.js` cuts pauses, ums, repeats and restarts out of the lines before planning, using the quiet gaps in the sound (`project.quiet`).
+- `build.js` the "Building" caption look used by Grand tour: words stack as they are said, then clear together. `cut.js` cuts a scene in two.
 - `results.js` compares versions. `hooks.js` hook vault. `data.js` formats, fonts, looks and templates.
 
 - `props.js` what appears around the presenter (photo wall, folder, map, circling photos, crayon word, star list, checklist, little window, black and white). Its items must be said, and its pictures come from the agent's own photos or stills of their own clips. `effects.js` the Add an effect list: a new effect goes there, never as another button in the panel.
@@ -82,7 +86,14 @@ The owner's goal: someone uploads raw footage and gets a video they can post wit
 ## Between rooms (`transitions.js`)
 - `TURNS` holds every way to start a scene, with its length and sound. `scene.enter` keeps the key, so old names stay.
 - `turnRooms` adds one only where the talk moves to another part of the home or the footage changes, never the same twice running, never within 3 seconds of the last.
+- A jump of more than 4 seconds inside one clip counts as a change of footage (`leap`).
 - Blackout is an out-of-focus shadow. Don't draw a hand or a skin colour.
+
+## Raw footage gets a full edit
+- Upload order: style (first time only), clips, how it should feel, then captions, plan and storyboard run by themselves. Never stop at captions.
+- If tinybiscotti can't be reached, `simplePlan` picks the lines so there is still an edit, and the storyboard says so.
+- `neat-v1` has captions only, low on the screen. No text, effects or pop-ups, whatever the plan says.
+- A window reused for the next step must ignore the last one's late `close` event (`if (dlg.open) return`), or the new step is cancelled.
 
 ## Stop the scroll
 Pop-up photos, slide-in photos, floating things, curved words and a hollow title. An automatic edit uses one in the first 5 seconds and never the same one twice. Stickers (`stickers.js`) are drawn by us and set a mood. They never claim to show the home.

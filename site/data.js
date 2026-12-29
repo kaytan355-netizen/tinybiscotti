@@ -34,6 +34,7 @@ export const STYLES = [
   { ...st("showtell", "Show and tell", "Inter", 800, false, "Inter", 700, "#ffffff", "#ffb3cb", "#a9794f", "#4a3226"), accent2: "#ffe7ae", accent3: "#ffb3cb" },
   { ...st("roombyroom", "Room by room", "Inter", 800, false, "Poppins", 500, "#ffffff", "#f7e36a", "#8a6f5c", "#3a2d28"), accent2: "#a5f3dc", accent3: "#f3bdec" },
   { ...st("showtime", "Showtime", "Montserrat", 800, false, "Inter", 700, "#ffffff", "#ffd23f", "#2f5d62", "#152c33"), accent2: "#7ff0dc" },
+  { ...st("grandtour", "Grand tour", "Inter", 800, true, "Inter", 600, "#ffffff", "#ffe45c", "#8d7a63", "#2f2a26"), accent2: "#ffe45c", accent3: "#fff6e6" },
   st("label", "Label", "Montserrat", 800, false, "Montserrat", 600, "#2a1218", "#d61f5c", "#f3c8bd", "#d98f87", true),
 ];
 

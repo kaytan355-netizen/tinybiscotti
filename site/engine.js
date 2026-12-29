@@ -1,7 +1,7 @@
 // Draws a project onto a canvas. The preview, the thumbnails and the exported file all use this.
 import { FORMATS, ROLE_SIZE, ONE_WEIGHT } from "./data.js";
 
-import { MOVES_FX, bandNow, smear, starWords, lineEnd } from "./motion.js"; import { photoPlace } from "./moves.js"; import { takenOver, cuesLeft } from "./once.js"; import { TURNS, drawTurn } from "./transitions.js"; import { cleanFrame, cleanPerson } from "./baked.js"; import { PROPS_FX, windowNow, windowSpot, monoNow } from "./props.js";
+import { MOVES_FX, bandNow, smear, starWords, lineEnd } from "./motion.js"; import { photoPlace } from "./moves.js"; import { takenOver, cuesLeft } from "./once.js"; import { TURNS, drawTurn } from "./transitions.js"; import { drawBuild } from "./build.js"; import { cleanFrame, cleanPerson } from "./baked.js"; import { PROPS_FX, windowNow, windowSpot, monoNow } from "./props.js";
 const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v));
 const ease = (v) => 1 - (1 - clamp(v)) ** 3;
 export const total = (p) => p.scenes.reduce((n, s) => n + s.dur, 0);
@@ -20,7 +20,7 @@ export function layerFont(p, l) {
   const weight = ONE_WEIGHT.has(family) ? 400 : l.font ? 700 : key ? s.headWeight : s.bodyWeight, italic = l.italic ?? (key && s.italic);
   return { px, css: (size) => `${italic ? "italic " : ""}${weight} ${size}px "${family}", "Noto Sans SC", sans-serif` };
 }
-export const loadFonts = (p) => Promise.all(p.scenes.flatMap((s) => s.layers.flatMap((l) => [layerFont(p, l).css(40), ...(l.look === "duo" ? ['500 40px "Inter"', '800 40px "Inter"'] : []), ...((["typed", "stack"].includes(l.role) || PROPS_FX[l.role]) ? ['400 40px "Bebas Neue"', '700 40px "Caveat"'] : []), ...(["mix", "title", "fill", "typed", "stack"].includes(l.role) || PROPS_FX[l.role] || l.look === "kinetic" ? [layerFont(p, { ...l, role: "key" }).css(40)] : [])].map((f) => document.fonts.load(f, l.text || "a").catch(() => {})))));
+export const loadFonts = (p) => Promise.all(p.scenes.flatMap((s) => s.layers.flatMap((l) => [layerFont(p, l).css(40), ...(l.look === "build" ? ['italic 700 40px "Inter"', '600 40px "Inter"', 'italic 400 40px "Instrument Serif"'] : []), ...(l.look === "duo" ? ['500 40px "Inter"', '800 40px "Inter"'] : []), ...((["typed", "stack"].includes(l.role) || PROPS_FX[l.role]) ? ['400 40px "Bebas Neue"', '700 40px "Caveat"'] : []), ...(["mix", "title", "fill", "typed", "stack"].includes(l.role) || PROPS_FX[l.role] || l.look === "kinetic" ? [layerFont(p, { ...l, role: "key" }).css(40)] : [])].map((f) => document.fonts.load(f, l.text || "a").catch(() => {})))));
 
 // Captions: one line of typing is one caption. With no line breaks, they split every three words.
 export function captionChunks(text) {
@@ -107,7 +107,7 @@ export function draw(ctx, p, scene, t, media, opt = {}) {
   if (win) { const to = windowSpot(W, H), mix = (a, b) => a + (b - a) * win; [RX, RY, RW, RH] = [mix(RX, to[0]), mix(RY, to[1]), mix(RW, to[2]), mix(RH, to[3])]; ctx.fillStyle = "#f1eeea"; ctx.fillRect(0, 0, W, H); }
   let place = null; // brighter or darker, warmer or cooler
   const tone = () => { const wash = (v, up, down) => { if (!v) return; ctx.globalCompositeOperation = "soft-light"; ctx.globalAlpha = Math.abs(v) * 0.6; ctx.fillStyle = v > 0 ? up : down; ctx.fillRect(RX, RY, RW, RH); ctx.globalAlpha = 1; ctx.globalCompositeOperation = "source-over"; }; wash(scene.lightness, "#fff", "#000"); wash(scene.warmth, "#ff9a3c", "#3c8cff"); if (mono) { ctx.globalCompositeOperation = "saturation"; ctx.globalAlpha = mono; ctx.fillStyle = "#808080"; ctx.fillRect(RX, RY, RW, RH); ctx.globalCompositeOperation = "source-over"; ctx.globalAlpha = mono * 0.16; ctx.fillStyle = "#000"; ctx.fillRect(RX, RY, RW, RH); ctx.globalAlpha = 1; } };
-  const off = (l) => l.id !== opt.selected && (hidden(l, t) || ((MOVES_FX[l.role] || PROPS_FX[l.role]) && !opt.thumb && t < (l.delay || 0))), kinetic = (l) => (l.look === "kinetic" || l.look === "duo") && l.anim === "words";
+  const off = (l) => l.id !== opt.selected && (hidden(l, t) || ((MOVES_FX[l.role] || PROPS_FX[l.role]) && !opt.thumb && t < (l.delay || 0))), kinetic = (l) => (l.look === "kinetic" || l.look === "duo" || l.look === "build") && l.anim === "words";
   if (mw) {
     let k = Math.max(RW / mw, RH / mh);
     if (scene.fit === "whole") k = Math.min(RW / mw, RH / mh);
@@ -172,7 +172,7 @@ export function draw(ctx, p, scene, t, media, opt = {}) {
     if (l.tag && l.align !== "center") ctx.translate(-size * 0.55, 0); plain(); ctx.globalAlpha = 1; boxes.push({ id: l.id, mid: mid / H, x: left - 24, y: top - 16, w: tw + 48, h: h + 32 });
   };
   const person = opt.person && place;
-  const drawFx = (l, half) => { if (l.look === "duo" && spot && !theirs && place && l.by !== "hand" && timed(scene, l)) l = { ...l, y: clamp((place[1] + place[3] * (spot.y - spot.tall * 0.4)) / H, 0.2, 0.84) }; /* sits where the video's own captions were */ if (off(l) || (theirs && kinetic(l) && timed(scene, l))) return; let cue = null, end = 0; const now = (timed(scene, l) ? scene.start || 0 : 0) + t;
+  const drawFx = (l, half) => { if (l.look === "duo" && spot && !theirs && place && l.by !== "hand" && timed(scene, l)) l = { ...l, y: clamp((place[1] + place[3] * (spot.y - spot.tall * 0.4)) / H, 0.2, 0.84) }; /* sits where the video's own captions were */ if (off(l) || (theirs && kinetic(l) && timed(scene, l))) return; if (l.look === "build" && kinetic(l)) { const busy = !opt.still && scene.layers.some((o) => o !== l && o.role !== "caption" && !hidden(o, t) && t >= (o.delay || 0) && Math.abs((o.y ?? 0.3) - l.y) < 0.24); if (busy) return; const own = timed(scene, l) ? cuesLeft(l, taken).filter((c) => c[1] > (scene.start || 0) + 0.02 && c[0] < (scene.start || 0) + scene.dur) : (() => { const c = captionChunks(l.text), each = scene.dur / c.length, s = scene.start || 0; return c.map((x, i) => [s + i * each, s + i * each + each * 0.8, x]); })(); ctx.save(); const b = drawBuild({ ctx, W, H, st, l, t, p, scene, cues: own, still: opt.still }); ctx.restore(); if (b) boxes.push({ id: l.id, mid: l.y, x: b[0] - 16, y: b[1] - 16, w: b[2] + 32, h: b[3] + 32 }); return; } let cue = null, end = 0; const now = (timed(scene, l) ? scene.start || 0 : 0) + t;
     if (kinetic(l)) { if (timed(scene, l)) { const left = cuesLeft(l, taken), i = left.findLastIndex((c) => c[0] <= now + 0.06); end = i < 0 ? 0 : Math.min(lineEnd(left[i]), left[i + 1]?.[0] ?? Infinity); cue = now < end ? left[i] : null; } else { const c = captionChunks(l.text), each = scene.dur / c.length, i = Math.min(c.length - 1, Math.floor(t / each)); cue = [i * each, i * each + each * 0.8, c[i] || ""]; end = (i + 1) * each; } if (!cue) return; }
     const age = opt.still ? 99 : t - (l.delay || 0); if (age < 0) return; ctx.save(); const b = (kinetic(l) ? FX[l.look] : FX[l.role])({ ctx, W, H, u, p, st, l, age, t, cue, now, end, scene, media, card: cover, half, count: countUp, place, head: l.clear && l.behind && person ? place[1] + (opt.person.head ?? 1) * place[3] : null, left: l.until ? l.until - t : 9, dur: scene.dur, still: opt.still, ink: ink(l), shadow, plain, pic: (i) => opt.pic?.(l, i) }); ctx.restore(); if (b) boxes.push({ id: l.id, mid: l.y, x: b[0] - 16, y: b[1] - 16, w: b[2] + 32, h: b[3] + 32 }); };
   const one = (l, half) => { if (win > 0.25 && l.role !== "window") return; if (FX[l.role] || kinetic(l)) return drawFx(l, half); const it = items.find((x) => x.l === l); if (it) drawWords(it); };
@@ -185,7 +185,7 @@ export function draw(ctx, p, scene, t, media, opt = {}) {
     ctx.shadowColor = "transparent"; if (enter === "whip") { const go = (first ? -1 : 1) * k * W * 0.35; smear(ctx, () => { ctx.drawImage(img, go, 0, W, H); ctx.drawImage(img, go + (go < 0 ? W : -W), 0, W, H); }, k * W * 0.6, 0, 10); }
     else for (let i = 0; i < 9; i++) { const z = 1 + k * (0.12 + i * 0.05); ctx.globalAlpha = 1 / (i + 1); ctx.drawImage(img, (W - W * z) / 2, (H - H * z) / 2, W * z, H * z); } ctx.globalAlpha = 1;
   }
-  if (inT < 1 && !opt.still && ["burn", "glitch", "flash", "blackout"].includes(enter)) drawTurn(ctx, enter, inT, { W, H, prev: opt.prev, person: opt.person, place });
+  if (inT < 1 && !opt.still && ["burn", "glitch", "flash", "blackout", "bloom"].includes(enter)) drawTurn(ctx, enter, inT, { W, H, prev: opt.prev, person: opt.person, place });
   if (moving && enter === "wipe") { const x = W * smooth(inT); ctx.save(); ctx.beginPath(); ctx.rect(x, 0, W - x, H); ctx.clip(); ctx.drawImage(opt.prev, 0, 0, W, H); ctx.restore(); ctx.fillStyle = "#fff"; ctx.fillRect(x - 5, 0, 10, H); }
   if (opt.aim && place && scene.motion === "detail") { const x = place[0] + (scene.moveX ?? 0.5) * place[2], y = place[1] + (scene.moveY ?? 0.5) * place[3]; ctx.save(); ctx.lineWidth = 14; ctx.strokeStyle = "rgba(42,17,23,.6)"; ctx.beginPath(); ctx.arc(x, y, u * 0.055, 0, 7); ctx.stroke(); ctx.lineWidth = 7; ctx.strokeStyle = "#fff"; ctx.stroke(); ctx.restore(); }
   if (opt.guide && FORMATS[p.format].safe) {
