@@ -28,3 +28,13 @@ export function moveAll(scenes, format) {
 }
 /** Sets the move someone picked. Picking the slide or the rise again turns it round. */
 export function setMove(s, motion) { const turn = s.motion === motion && ["across", "rise"].includes(motion) && !s.moveBack; if (turn) s.moveBack = true; else delete s.moveBack; s.motion = motion; s.moveBy = 0.16; }
+const mid = (a) => [...a].sort((x, y) => x - y)[a.length >> 1];
+/** The part of a clip to show, and where captions can go, for one scene. `spots` are the heads seen while it plays. */
+export function frameFor(spots, mw, mh, { w: W, h: H }) {
+  if (!spots.length || !mw) return null; const k = Math.max(W / mw, H / mh), wide = mw * k, tall = mh * k, spare = wide - W, focusX = spare > 1 ? clamp((mid(spots.map((p) => p.x)) * wide - W / 2) / spare, 0, 1) : 0.5;
+  const down = (v) => ((H - tall) * 0.5 + v * tall) / H, top = down(Math.min(...spots.map((p) => p.top))), chin = down(Math.max(...spots.map((p) => p.chin))); return { focusX: +focusX.toFixed(3), top, chin };
+}
+/** Where to centre captions `half` tall each way: the usual place, else just under the chin, else above the head. */
+export function captionSpot(y, face, half = 0.06, low = 0.74) {
+  if (!face || y - half > face.chin || y + half < face.top) return y; const under = face.chin + half + 0.01; if (under <= low) return +under.toFixed(3); const over = face.top - half - 0.02; return over > 0.42 ? +over.toFixed(3) : low;
+}

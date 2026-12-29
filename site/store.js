@@ -7,7 +7,7 @@ const dirty = new Set(local.dirty || []), busy = new Set();
 let db = null, assets = null, downloads = null, loaded = false, timer = 0, onChange = () => {};
 
 const keep = () => { try { localStorage.setItem(KEY, JSON.stringify({ projects: state.projects, brand: state.brand, reminders: state.reminders, hooks: state.hooks, dirty: [...dirty] })); } catch { /* storage full or blocked */ } };
-const status = () => (state.cloud === "off" ? "Saved in this browser only" : state.cloud === "error" ? "Not saved to Claude yet. Kept in this browser" : dirty.size || busy.size ? "Saving" : state.cloud === "connecting" ? "Connecting" : "Saved");
+const status = () => (state.cloud === "off" ? "Saved in this browser only" : state.cloud === "error" ? "Not saved to tinybiscotti yet. Kept in this browser" : dirty.size || busy.size ? "Saving" : state.cloud === "connecting" ? "Connecting" : "Saved");
 export const saveText = status;
 
 export function save(id) { dirty.add(id); keep(); onChange("status"); clearTimeout(timer); timer = setTimeout(flush, 900); }
@@ -74,7 +74,7 @@ export async function upload(m, file) {
   if (m.kind === "audio") return "Music stays on this device.";
   if (file.size > 32 * 1048576) return "It is over 32 MB, so it stays on this device.";
   try { m.asset = (await assets.upload(file)).id; return ""; }
-  catch (e) { return e?.code === "unsupported_type" ? "Claude can't store this file type, so it stays on this device. An MP4 would open anywhere." : "The upload didn't work, so it stays on this device."; }
+  catch (e) { return e?.code === "unsupported_type" ? "tinybiscotti can't store this file type, so it stays on this device. An MP4 would open anywhere." : "The upload didn't work, so it stays on this device."; }
 }
 /** The clip itself, for reading its sound. */
 export async function mediaFile(m) { const f = await tx("readonly", (s) => s.get(m.id)); if (f) return f; const u = await mediaUrl(m); return u ? fetch(u).then((r) => (r.ok ? r.blob() : null)).catch(() => null) : null; }

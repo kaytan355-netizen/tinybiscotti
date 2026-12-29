@@ -12,7 +12,7 @@ export const STRUCTURES = {
   lessons: { name: "Lessons", hint: "What the job taught you, one honest line a slide.", slides: [s("cover", "", "What this job taught me", "It isn't really about property."), s("text", "One", "The first lesson", "What happened, in one line."), s("photo", "Two", "The second lesson", "What you do differently now."), s("cta", "", "What would you add?", "Tell me in the comments.")], extra: [s("text", "Three", "The hard one", "What it cost you."), s("photo", "Four", "The one I tell everyone", "Keep it short.")] },
   tips: { name: "Tips", hint: "A promise, one tip a slide, then what to do next.", slides: [s("cover", "", "Your promise in a few words", "Swipe for the tips."), s("photo", "Tip 1", "First tip", "Explain it in one line."), s("photo", "Tip 2", "Second tip", "Explain it in one line."), s("cta", "", "Save this for later", "Message me with your question.")], extra: [s("photo", "Tip 3", "Third tip", "Explain it in one line."), s("text", "Tip 4", "Fourth tip", "Explain it in one line.")] },
   sold: { name: "Sold, rented or bought", hint: "The result, the problem, what you did, then what to do next.", slides: [s("cover", "Sold", "Project or street name", ""), s("text", "The start", "What the owner needed", "Only share what they agreed to."), s("photo", "The work", "What we did", "Say what changed."), s("cta", "", "Thinking of selling?", "Message me for a chat.")], extra: [s("list", "The result", "How it went", "", [["Days on the market", ""], ["Viewings", ""]]), s("text", "The lesson", "What helped most", "One honest line.")] },
-  auto: { name: "Let Claude pick", hint: "Claude chooses the best order for your topic." },
+  auto: { name: "Let tinybiscotti pick", hint: "tinybiscotti chooses the best order for your topic." },
 };
 /** Starter slides for a structure, 4 to 6 of them. */
 export function starter(id, count) { const t = STRUCTURES[id]?.slides ? STRUCTURES[id] : STRUCTURES.tips; return [...t.slides.slice(0, -1), ...t.extra.slice(0, Math.max(0, count - 4)), t.slides.at(-1)].map((x) => ({ ...x, rows: x.rows.map((r) => [...r]) })); }
@@ -52,7 +52,7 @@ export function checkSlides(raw, { clips, source, count, format }) {
     if (x.photo && !out.media) problems.push(`Slide ${i + 1} asked for a photo that isn't here.`); if (out.layout === "list" && !rows.length) out.layout = "text";
     const stray = strayNumbers([out.kicker.replace(/^(tip|step|reason|no\.?)\s*\d+$/i, ""), out.head, out.body, ...rows.flat()].join(" "), `${source} ${all.length} ${all.length - 1} ${all.length - 2}`); if (stray.length) problems.push(`Slide ${i + 1}: check "${stray.join(", ")}". It isn't in your topic or facts.`); return out;
   }).filter((x) => x.head || x.body || x.rows.length);
-  const kept = slides.length > max ? [...slides.slice(0, max - 1), slides.at(-1)] : slides; if (kept.length && kept.length < (format === "story" ? 3 : 4)) problems.push(`Claude only had enough for ${kept.length} slides. Add more facts for a longer post.`);
+  const kept = slides.length > max ? [...slides.slice(0, max - 1), slides.at(-1)] : slides; if (kept.length && kept.length < (format === "story" ? 3 : 4)) problems.push(`tinybiscotti only had enough for ${kept.length} slides. Add more facts for a longer post.`);
   return { slides: kept, problems };
 }
 

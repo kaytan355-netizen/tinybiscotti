@@ -18,6 +18,7 @@ It is a claude.ai artifact, "My studio", made of plain JavaScript modules in `si
 
 - `props.js` what appears around the presenter (photo wall, folder, map, circling photos, crayon word, star list, checklist, little window, black and white). Its items must be said, and its pictures come from the agent's own photos or stills of their own clips. `effects.js` the Add an effect list: a new effect goes there, never as another button in the panel.
 - `moves.js` how photos move (push in, pull out, slide, rise, to a detail). It only travels across the agent's real photo, so the home stays true. Every photo gets a move, except in swipe posts. Higgsfield was considered and is on hold until its connector signs in.
+- `faces.js` finds the presenter's head in each clip, on the device, then centres them and keeps captions off the face.
 - `storyboard.js` the storyboard. A video is never made before the person has seen it, and they always get three, in different editing styles, kept in `project.versions`. `trio()` in `app.js` picks the styles.
 - `openers.js` first lines to say, for a home, teaching, or a day in the agent's life. Lines are our own words, with no numbers.
 - `preview.js` the moving samples of each editing style in the Edit tab. A new editing style needs a sample there.
@@ -36,4 +37,6 @@ What works for agents: one named area or kind of owner, one clear opinion, one r
 ## How the owner wants work done
 - Keep the studio easy: one obvious next step on each screen, and extras folded away. If something is added, look for something to fold or remove.
 - When making any reel or video, show a storyboard first. Then always make three, in different styles or templates, to choose from.
+- In the studio's own words the helper is called "tinybiscotti", in lower case, never Claude. Code names such as `window.claude` stay.
+- After every change to how videos are edited, show the owner a before and after made from their own test video: the original, the studio before the change, and the studio after it, playing in step. `test/compare.mjs` makes them. The test video is saved in the live studio (its one video asset), never in this repo. It is another agency's reel, so it is for private comparison only. Say plainly what got better and what is still weaker than the original.
 - Use HyperFrames (`npx hyperframes`), ffmpeg and yt-dlp when working on My studio: HyperFrames to compose and render demo videos, ffmpeg to inspect and convert, yt-dlp to fetch a reference the owner links to, for study only. They are working tools: install them outside this repo, and never ship downloaded footage.

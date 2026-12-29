@@ -26,6 +26,6 @@ export function checkPosts(raw, { count, topics, source }) {
     const hook = str(x?.hook, 80); if (!hook || !topics.includes(x.pillar) || !FORMAT_NAMES[x.format] || seen.has(hook.toLowerCase()) || posts.length >= count) continue; seen.add(hook.toLowerCase());
     const p = { pillar: x.pillar, format: x.format, hook, film: str(x.film, 300) }, odd = strayNumbers(p.hook + " " + p.film, source); if (odd.length) problems.push(`"${hook}": check "${odd.join(", ")}". It isn't in your facts.`); posts.push(p);
   }
-  if (posts.length && posts.length < count) problems.push(`Claude gave ${posts.length} usable ideas, not ${count}.`); return { posts, problems };
+  if (posts.length && posts.length < count) problems.push(`tinybiscotti gave ${posts.length} usable ideas, not ${count}.`); return { posts, problems };
 }
 export { FORMAT_NAMES };

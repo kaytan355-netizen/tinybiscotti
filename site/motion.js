@@ -88,7 +88,7 @@ export const MOVES_FX = {
   kinetic({ ctx, W, H, st, l, t, scene, cue, now, still, end, shadow, plain }) {
     if (!cue) return; const at = wordTimes(cue); let raw = 0; const words = starWords(cue[2]).map((x) => ({ ...x, at: at[raw++] ?? cue[0] })).filter((x) => !(l.skip || []).some(([a, b]) => x.at >= a - 0.02 && x.at < b - 0.02)); if (!words.length) return;
     const turn = Math.round(cue[0] * 7), look = l.quiet ? 0 : turn % 3, base = l.size || (l.quiet ? 66 : 84), colours = [st.accent.toLowerCase() === st.text.toLowerCase() ? "#ffe14d" : st.accent, st.accent2 || "#8ff0de"], colour = colours[turn % 2];
-    const font = (s, strong) => (strong ? `${HEAVY(st)} ${s}px ${fam(l.font || st.head)}` : `${l.quiet ? 600 : Math.max(st.bodyWeight, 600)} ${s}px ${fam(l.font || st.body)}`), big = l.quiet ? 1.12 : words.length > 1 ? 1.42 : 1.6, size = (x) => base * (x.strong ? big : 1), gap = base * 0.24, rows = [];
+    const font = (s, strong) => (strong ? `${HEAVY(st)} ${s}px ${fam(l.font || st.head)}` : `${l.quiet ? (base > 80 ? 700 : 600) : Math.max(st.bodyWeight, 600)} ${s}px ${fam(l.font || st.body)}`), big = l.quiet ? 1.12 : words.length > 1 ? 1.42 : 1.6, size = (x) => base * (x.strong ? big : 1), gap = base * 0.24, rows = [];
     for (const x of words) { ctx.font = font(size(x), x.strong); x.wide = ctx.measureText(x.w).width; let r = rows.at(-1); const run = r && r.at(-1).strong === x.strong, wide = r ? r.reduce((n, y) => n + y.wide + gap, 0) : 0; if (!r || wide + x.wide > W * 0.84 || (!run && words.length > 2 && !l.quiet)) rows.push((r = [])); r.push(x); }
     const fit = Math.min(1, ...rows.map((r) => (W * 0.88) / (r.reduce((n, x) => n + x.wide, 0) + gap * (r.length - 1)))), tall = (r) => (r.some((x) => x.strong) ? big * 1.08 : 1.16) * base * fit, h = rows.reduce((n, r) => n + tall(r), 0); const mid = Math.min(H * 0.86, (l.y + 0.14 * bandNow(scene, t, still)) * H); let y = mid - h / 2, i = 0, most = 0; ctx.textBaseline = "middle"; ctx.textAlign = "center";
     const count = words.length; for (const r of rows) {
@@ -96,7 +96,7 @@ export const MOVES_FX = {
       for (const x of r) { const s = size(x) * fit, w = x.wide * fit, e = still ? 1 : clamp((now - x.at + 0.06) / 0.3), out = still ? 1 : clamp((end - now - ((count - 1 - i) / count) * 0.1) / 0.12), kind = l.quiet ? 4 : (turn + (x.strong ? 2 : 0)) % 4; i++; if (e <= 0 || out <= 0) { x0 += w + gap * fit; continue; }
         const p = 1 - back(e), q = 1 - ease(e); ctx.save(); ctx.globalAlpha = Math.min(1, e * 2.5) * out; ctx.translate(x0 + w / 2 + (kind === 3 ? p * W * 0.16 : 0), y - th / 2 + (kind === 0 ? p * base * 0.9 : kind === 1 ? -q * base * 0.6 : 0)); if (kind === 1) ctx.rotate(q * 0.42); const k = (kind === 2 ? 1 - p * 0.75 : 1) * (0.7 + 0.3 * out) * (x.strong && !still ? 1 + 0.07 * Math.sin(clamp((now - x.at - 0.2) / 0.35) * Math.PI) : 1); ctx.scale(k, k);
         if (x.strong && look === 2) { ctx.fillStyle = colour; ctx.beginPath(); ctx.roundRect(-w / 2 - s * 0.14, -s * 0.52, w + s * 0.28, s * 1.02, s * 0.14); ctx.fill(); ctx.fillStyle = "#1d1410"; } else { shadow(s * 1.2); ctx.fillStyle = x.strong ? colour : l.color || "#fff"; }
-        ctx.font = font(s, x.strong); ctx.fillText(x.w, 0, s * 0.03); plain(); ctx.restore(); x0 += w + gap * fit; }
+        ctx.font = font(s, x.strong); if (l.quiet && base > 80) ctx.fillText(x.w, 0, s * 0.03); ctx.fillText(x.w, 0, s * 0.03); plain(); ctx.restore(); x0 += w + gap * fit; }
     }
     return [l.x * W - most / 2, mid - h / 2, most, h];
   },

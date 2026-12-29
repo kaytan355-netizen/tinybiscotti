@@ -3,8 +3,8 @@ import { clipsOf, linesOf } from "./plan.js";
 import { loadMedia } from "./player.js";
 let ask;
 export const assistant = () => (ask ??= window.claude?.use ? window.claude.use("sample").catch(() => null) : Promise.resolve(null));
-const SAY = { not_granted: "Claude wasn't allowed to help on this page. Reload the page to be asked again.", rate_limited: "Claude is busy or you've reached your usage limit. Try again in a little while.", session_expired: "Sign in to Claude again, then retry.", invalid_json: "Claude's answer came back garbled. Try again.", refused: "Claude declined this one. Try changing the facts or the words.", prompt_too_large: "There is too much speech here for one go. Use fewer clips.", sampling_disabled: "Claude isn't available on this account." };
-export const why = (e) => SAY[e?.code] || (e instanceof Error ? e.message : "Something went wrong reaching Claude. Try again.");
+const SAY = { not_granted: "tinybiscotti wasn't allowed to help on this page. Reload the page to be asked again.", rate_limited: "tinybiscotti is busy or you've reached your usage limit. Try again in a little while.", session_expired: "Your sign-in has run out. Reload this page, sign in, then try again.", invalid_json: "tinybiscotti's answer came back garbled. Try again.", refused: "tinybiscotti declined this one. Try changing the facts or the words.", prompt_too_large: "There is too much speech here for one go. Use fewer clips.", sampling_disabled: "tinybiscotti isn't available on this account." };
+export const why = (e) => SAY[e?.code] || (e instanceof Error ? e.message : "Something went wrong reaching tinybiscotti. Try again.");
 
 /** One small still per clip, so Claude can see what the b-roll shows. */
 export async function frame(m, at = Math.min((m.length || 2) / 2, 5), size = 640) {
@@ -14,7 +14,7 @@ export async function frame(m, at = Math.min((m.length || 2) / 2, 5), size = 640
   return new Promise((r) => c.toBlob(r, "image/jpeg", 0.8));
 }
 export async function gather(p, onStep, signal) {
-  const clips = clipsOf(p), lines = linesOf(p), frames = [], images = [], sample = await assistant(); if (!sample) throw new Error("Claude can't be reached from here. Open your studio on claude.ai.");
+  const clips = clipsOf(p), lines = linesOf(p), frames = [], images = [], sample = await assistant(); if (!sample) throw new Error("tinybiscotti can't be reached from here. Open your studio from its own link.");
   const max = (await sample.limits().catch(() => null))?.images?.maxCount || 0;
   for (const c of clips.slice(0, max)) { if (signal.aborted) return null; onStep("Looking at your clips"); const b = await frame(c.media); if (b) { frames.push(c.id); images.push(b); } }
   const spoken = lines.map((l) => l.text).join(" ");

@@ -25,7 +25,7 @@ export function viewHooks({ main, state, esc, opts, useHook, star, copyLine, use
       <div class="hb"><p><b>First 3 seconds</b> ${esc(h.opening)}</p><p><b>Likely why it worked</b> ${esc(h.why)}</p><p><b>How to film it</b> ${esc(h.film)}</p>
       <p class="note">${esc(h.platform)}, ${esc(h.topic.toLowerCase())}. ${compact(+h.views || 0)} views, about ${Math.round(+h.times) || "?"} times what ${esc(h.account)} usually gets. Checked ${esc(new Date(h.checked + "T12:00").toLocaleDateString([], { day: "numeric", month: "short", year: "numeric" }))}.${/^https:\/\//.test(h.url) ? ` <a href="${esc(h.url)}" target="_blank" rel="noopener">Watch the original</a>` : ""}</p>
       <div class="row"><button class="go" data-h="use">Use this hook</button><button data-h="copy">Copy line</button><button data-h="fav" aria-pressed="${!!h.fav}">${h.fav ? "Saved" : "Save"}</button></div></div></article>`; }).join("")
-      || `<p class="empty">${all.length ? "No hooks match. Try fewer filters." : state.cloud === "connecting" ? "Opening the vault" : "The vault is empty. Ask Claude to find hooks on a topic."}</p>`;
+      || `<p class="empty">${all.length ? "No hooks match. Try fewer filters." : state.cloud === "connecting" ? "Opening the vault" : "The vault is empty. Ask tinybiscotti to find hooks on a topic."}</p>`;
   };
   for (const k of ["type", "topic", "platform", "sort"]) main.querySelector("#hk-" + k).onchange = (e) => { f[k] = e.target.value; list(); };
   main.querySelector("#hk-q").oninput = (e) => { f.q = e.target.value; list(); };

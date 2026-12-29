@@ -7,7 +7,7 @@ import { viewHooks, HOOK_TYPES } from "./hooks.js";
 import { viewResults } from "./results.js";
 import { EDITS, editStyle, clipsOf, linesOf, checkPlan, buildScenes, hookScene, endCard, missingDetails, strayNumbers, mediaIn } from "./plan.js";
 import { hooksPrompt, planPrompt, repurposePrompt, partsPrompt, changePrompt, VERSIONS } from "./prompts.js";
-import { gather, claude, why, frame } from "./assist.js";
+import { gather, claude, why, frame } from "./assist.js"; import { lookAtPeople, framePeople } from "./faces.js";
 import { viewMaker, editSlides } from "./maker.js";
 import { SKETCH } from "./motion.js"; import { playSamples } from "./preview.js"; import { TRIO, showStoryboards, scenePicture } from "./storyboard.js"; import { MOVES, photoOf, pickMove, moveAll, setMove } from "./moves.js"; import { openerScenes } from "./openers.js"; import { EFFECTS, effect, startEffect } from "./effects.js"; import { PROPS, manyPics } from "./props.js";
 import { ELEVATE, gatherLook, applyChanges, cutScene } from "./change.js";
@@ -337,7 +337,7 @@ function aiPanel() {
   const lines = linesOf(P), clips = clipsOf(P), video = clips.some((c) => c.media.kind === "video"), hooks = P.ai?.hooks || [];
   const ask = lastAsk?.id === P.id ? `<div class="flag"><b>${esc(lastAsk.label)}</b>${lastAsk.reply ? `<p style="margin-top:4px">${esc(lastAsk.reply)}</p>` : ""}${lastAsk.done.length ? `<ul class="checks">${lastAsk.done.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>` : ""}${lastAsk.notes.length ? `<b>Check these</b><ul class="checks">${lastAsk.notes.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>` : ""}</div>` : "";
   const unheard = video && !lines.length && !P.heard, more = (id, name, inside, open) => !name ? inside : `<details class="more" data-more="${id}"${aiOpen[id] ?? open ? " open" : ""}><summary>${name}</summary>${inside}</details>`;
-  const plan = !clips.length ? "Add your raw clips and photos to start." : unheard ? "First your words are read from the video, on this device. Then Claude plans the best parts." : lines.length ? `Claude will use ${lines.length} lines you said, your facts and one still from each clip.` : "Claude will use your facts and one still from each clip.";
+  const plan = !clips.length ? "Add your raw clips and photos to start." : unheard ? "First your words are read from the video, on this device. Then tinybiscotti plans the best parts." : lines.length ? `tinybiscotti will use ${lines.length} lines you said, your facts and one still from each clip.` : "tinybiscotti will use your facts and one still from each clip.";
   return ask + (aiNotes.length && aiNotesFor === P.id ? `<div class="flag"><b>Check these before you post</b><ul class="checks">${aiNotes.map((n) => `<li>${esc(n)}</li>`).join("")}</ul></div>` : "") + `${P.versions?.length > 1 ? `<h3 style="margin-top:0">Your ${P.versions.length} videos</h3><div class="looks" role="group" aria-label="Your videos">${P.versions.map((v) => `<button data-version="${v.id}" aria-pressed="${P.edit === v.id}"><canvas aria-hidden="true"></canvas><b>${editStyle(v.id).name}</b></button>`).join("")}</div><p class="note" style="margin-top:8px">Tap one to watch it. Save video saves the one you're watching.</p>` : ""}${more("make", P.versions?.length > 1 ? "Make new ones" : "", `${P.versions?.length > 1 ? "" : `<h3 style="margin-top:0">Get 3 videos to choose from</h3>`}
     <div class="looks" role="group" aria-label="Editing styles">${trio().map((k, i) => `<button data-swap="${i}" data-sample="${k}" aria-label="${editStyle(k).name}. Swap for another style"><canvas aria-hidden="true"></canvas><b>${editStyle(k).name}</b></button>`).join("")}</div><p class="note" style="margin-top:8px">One of each. Tap a style to swap it.</p>
     <label>Facts about this property<textarea id="f-facts" data-k="project.facts" rows="2" placeholder="Area, type, size, price. Only write what you can prove.">${esc(P.facts || "")}</textarea></label>
@@ -368,7 +368,7 @@ async function withClaude(title, job, src = P, collect = gather) {
   dlg.innerHTML = `<h2>${title}</h2><p id="aimsg" role="status" style="margin-top:10px">Starting</p><progress></progress><p class="note" style="margin-top:10px">This can take a minute or two.</p><div class="row"><button id="shut">Stop</button></div>`;
   dlg.showModal(); $("#shut").onclick = () => dlg.close(); dlg.onclose = () => { ctl.abort(); dlg.onclose = null; };
   const say = (t) => { if ($("#aimsg")) $("#aimsg").textContent = t; };
-  try { const m = await collect(proj, say, ctl.signal); if (m) { say("Claude is thinking"); result = await job(m, ctl.signal); } } catch (e) { if (e?.code !== "cancelled") { problem = why(e); console.error("Claude:", e); } }
+  try { const m = await collect(proj, say, ctl.signal); if (m) { say("tinybiscotti is thinking"); result = await job(m, ctl.signal); } } catch (e) { if (e?.code !== "cancelled") { problem = why(e); console.error("Claude:", e); } }
   const stopped = ctl.signal.aborted; dlg.onclose = null; if (dlg.open) dlg.close(); if (problem) toast(problem);
   return stopped || (P || proj) !== proj || at !== page ? null : result;
 }
@@ -384,14 +384,14 @@ async function askFor(ask, label = ask) {
   if (!P.scenes.some((s) => s.media || s.layers.length)) return toast("Add your video first.");
   const before = P.asks || [], r = await withClaude("Changing your video", async (m, signal) => ({ m, a: await claude(changePrompt({ ...m, ask, before, styles: [...STYLES.map((s) => s.id), ...(state.brand ? ["brand"] : [])], fonts: FONTS }), m.images, signal) }), P, gatherLook); if (!r) return;
   const asked = P; keepScript(P); const c = applyChanges(r.a, P, { uid, ask, brand: state.brand, endCard: (b) => endCard(b, { uid, format: P.format }) }), quiet = !linesOf(P).length && clipsOf(P).some((x) => x.media.kind === "video");
-  lastAsk = { id: P.id, label, reply: String(r.a?.reply || "").trim().slice(0, 300), done: c.done, notes: [...c.problems, ...list(r.a?.cannot), ...(quiet ? ["Claude hasn't heard this video. Use Read what I say, then ask again for cuts and captions that follow your words."] : [])] };
+  lastAsk = { id: P.id, label, reply: String(r.a?.reply || "").trim().slice(0, 300), done: c.done, notes: [...c.problems, ...list(r.a?.cannot), ...(quiet ? ["tinybiscotti hasn't heard this video. Use Read what I say, then ask again for cuts and captions that follow your words."] : [])] };
   tab = "ai"; if (!c.done.length) { panel(); $(".panel").scrollTop = 0; return toast("Nothing was changed. See why in the Edit tab."); }
   await takeStills(c.project.scenes); if (P !== asked) return; P = Object.assign(state.projects[P.id], c.project); P.scenes = c.project.scenes; P.asks = [...before, label].slice(-4); $("#asktext").value = ""; changed(true); go(0); $(".panel").scrollTop = 0; toast("Changed. Play it through.", "Undo", () => { if (P?.id === lastAsk?.id) { travel(true); lastAsk = null; panel(); } });
 }
 async function writeHooks() {
   const r = await withClaude("Writing hooks", async (m, signal) => ({ m, a: await claude(hooksPrompt(m), m.images, signal) })); if (!r) return;
   const hooks = (Array.isArray(r.a?.hooks) ? r.a.hooks : []).map((h) => tidyHook(h, r.m.source)).filter((h) => h.text); aiNotesFor = P.id; aiNotes = list(r.a?.warnings);
-  if (!hooks.length) { panel(); return toast("Claude couldn't find a hook in this. Add a few facts and try again."); }
+  if (!hooks.length) { panel(); return toast("tinybiscotti couldn't find a hook in this. Add a few facts and try again."); }
   keepScript(P); P.ai = { hooks, prompt: VERSIONS.hooks }; changed(false); commit(); panel();
 }
 async function editForMe() {
@@ -399,14 +399,14 @@ async function editForMe() {
   if (P.scenes[0]?.hook && (!P.scenes[0].media || P.scenes[0].dur > HOOK_MAX) && P.hookText && clipsOf(P).length) useHookOn(P, { type: P.hookType, text: P.hookText, line: linesOf(P)[0]?.n ?? null }); // a planned hook gets real footage behind it
   const mine = P, styles = trio().map(editStyle), target = aiPick.target, opening = P.scenes[0]?.hook ? P.scenes[0] : null, end = state.brand?.name ? 4 : 0, room = Math.max(8, Math.round(target - (opening?.dur || 0) - end)); let wish = "";
   for (;;) { // plan, show the storyboard, and plan again for as long as they ask for changes
-    const r = await withClaude("Drawing your storyboard", async (m, signal) => { const got = await Promise.allSettled(styles.map((style) => claude(planPrompt({ ...m, style, target: room, hook: opening && P.hookText, wish }), m.images, signal))), bad = got.find((x) => x.status === "rejected"); if (signal.aborted || got.every((x) => x.status === "rejected")) throw bad.reason; return { m, got }; }); if (!r || P !== mine) return;
+    const r = await withClaude("Drawing your storyboard", async (m, signal) => { const faces = lookAtPeople(m.clips.map((c) => c.media), signal), got = await Promise.allSettled(styles.map((style) => claude(planPrompt({ ...m, style, target: room, hook: opening && P.hookText, wish }), m.images, signal))), bad = got.find((x) => x.status === "rejected"); if (signal.aborted || got.every((x) => x.status === "rejected")) throw bad.reason; if (m.lines.length) await faces; return { m, got }; }); if (!r || P !== mine) return;
     const versions = [], notes = []; for (const [i, style] of styles.entries()) {
       const g = r.got[i], c = g.status === "fulfilled" && checkPlan(g.value, { ...r.m, style, target: room }); if (!c?.scenes?.length) { notes.push(`${style.name} couldn't be planned this time.`); continue; }
-      const x = { format: P.format, scenes: await takeStills(buildScenes(c, { ...r.m, style, uid, format: P.format })) }; if (opening) x.scenes.unshift({ ...copy(opening), id: uid() }); setEnd(x);
+      const x = { format: P.format, scenes: framePeople(await takeStills(buildScenes(c, { ...r.m, style, uid, format: P.format })), P.format) }; if (opening) x.scenes.unshift({ ...copy(opening), id: uid() }); setEnd(x);
       const plain = !state.brand?.on && ["editorial", ...EDITS.map((e) => e.look)].includes(P.style.id); // an untouched look gets the one made for each edit; a chosen look stays
       versions.push({ id: style.id, name: style.name, scenes: x.scenes, style: copy(plain ? STYLES.find((s) => s.id === (style.look || STYLE_FOR[style.id] || "editorial")) : P.style) }); notes.push(...c.problems, ...list(g.value?.notes));
     }
-    if (P !== mine) return; if (!versions.length) return toast("Claude's plan didn't match your clips, so nothing was changed. Try again.");
+    if (P !== mine) return; if (!versions.length) return toast("tinybiscotti's plan didn't match your clips, so nothing was changed. Try again.");
     const miss = missingDetails(state.brand), check = [...new Set([...notes, ...(miss.length ? ["Your end card is missing: " + miss.join(", ") + ". Add them in My brand."] : [])])];
     const say = await showStoryboards({ dlg, esc, versions, notes: check, wish, format: P.format }); if (!say || P !== mine) return; if (say.wish) { wish = say.wish; continue; }
     keepScript(P); P.versions = versions.map(({ id, scenes, style }) => ({ id, scenes, style })); P.edit = versions[0].id; P.scenes = copy(versions[0].scenes); P.style = copy(versions[0].style); aiNotesFor = P.id; aiNotes = check; aiOpen.make = false; layer = null;
@@ -414,16 +414,16 @@ async function editForMe() {
   }
 }
 async function makeThree() {
-  const from = P, r = await withClaude("Making three posts", async (m, signal) => ({ m, a: await claude(repurposePrompt(m), m.images, signal) })); if (!r) return;
+  const from = P, r = await withClaude("Making three posts", async (m, signal) => { const [a] = await Promise.all([claude(repurposePrompt(m), m.images, signal), lookAtPeople(m.clips.map((c) => c.media), signal)]); return { m, a }; }); if (!r) return;
   keepScript(from); const made = [], notes = list(r.a?.notes);
   for (const x of Array.isArray(r.a?.pieces) ? r.a.pieces : []) {
     if (!["reel", "story", "post"].includes(x?.format) || made.some((p) => p.format === x.format)) continue;
     const style = editStyle(x.format === "story" ? "quick-tour-v1" : trio()[0]), c = checkPlan(x, { ...r.m, style }), h = x.format !== "post" && x.hook ? tidyHook({ type: x.type, text: x.hook, line: x.hookLine }, r.m.source) : null; if (!c.scenes.length) continue;
-    const p = newProject({ name: String(x.title || from.title).slice(0, 80), format: x.format, scenes: [] }, { style: copy(from.style), facts: from.facts || "", caption: String(x.caption || "").slice(0, 1500), edit: style.id, hookType: HOOK_TYPES[x.type] ? x.type : null, hookText: h?.text || "", script: copy(from.script), scenes: await takeStills(buildScenes(c, { ...r.m, style, uid, format: x.format })) });
+    const p = newProject({ name: String(x.title || from.title).slice(0, 80), format: x.format, scenes: [] }, { style: copy(from.style), facts: from.facts || "", caption: String(x.caption || "").slice(0, 1500), edit: style.id, hookType: HOOK_TYPES[x.type] ? x.type : null, hookText: h?.text || "", script: copy(from.script), scenes: framePeople(await takeStills(buildScenes(c, { ...r.m, style, uid, format: x.format })), x.format) });
     if (h) p.scenes.unshift(hookScene(h, { ...r.m, uid })); setEnd(p); save(p.id); made.push(p);
     const stray = [...new Set([...(h?.stray || []), ...strayNumbers(p.caption, r.m.source)])]; notes.push(...c.problems.map((t) => `${FORMATS[p.format].name}. ${t}`), ...(stray.length ? [`${FORMATS[p.format].name}: check "${stray.join(", ")}". It isn't in what you said or your facts.`] : []));
   }
-  if (!made.length) return toast("Claude's ideas didn't match your clips. Try again."); aiNotesFor = P.id; aiNotes = notes; save(from.id); panel();
+  if (!made.length) return toast("tinybiscotti's ideas didn't match your clips. Try again."); aiNotesFor = P.id; aiNotes = notes; save(from.id); panel();
   showMade(made, notes);
 }
 function showMade(made, notes, series) {
@@ -434,16 +434,16 @@ function showMade(made, notes, series) {
 /** One long talk becomes a series. With Claude it breaks by topic; without, by length at the ends of sentences. */
 async function makeParts(smart) {
   const from = P, count = aiPick.parts; let r = null;
-  if (smart) { r = await withClaude("Splitting your video", async (m, signal) => ({ m, a: await claude(partsPrompt({ ...m, count }), m.images, signal) })); if (!r) return; }
+  if (smart) { r = await withClaude("Splitting your video", async (m, signal) => { const [a] = await Promise.all([claude(partsPrompt({ ...m, count }), m.images, signal), lookAtPeople(m.clips.map((c) => c.media), signal)]); return { m, a }; }); if (!r) return; }
   else r = { m: { lines: linesOf(P), clips: clipsOf(P), source: linesOf(P).map((l) => l.text).join(" ") + " " + (P.facts || "") }, a: { parts: splitLines(linesOf(P), count).map((l) => ({ scenes: [{ lines: l.map((x) => x.n) }] })) } };
   keepScript(from); const style = editStyle(trio()[0]), notes = list(r.a?.notes), skip = [], parts = [];
   for (const x of (Array.isArray(r.a?.parts) ? r.a.parts : []).slice(0, count)) {
     const c = checkPlan(x, { ...r.m, style, skip }), said = c.scenes.flatMap((s) => (s.run || []).map((l) => l.n)); if (!said.length) continue;
     skip.push(...said); parts.push({ x, c, h: x.hook ? tidyHook({ type: "claim", text: x.hook, line: x.hookLine }, r.m.source) : null, title: String(x.title || "").replace(/\s+/g, " ").trim().slice(0, 60) });
   }
-  if (!parts.length) return toast("Claude's plan didn't match what you said. Try again, or split by length."); if (parts.length < count) notes.push(`This made ${parts.length} ${parts.length === 1 ? "part" : "parts"}, not ${count}.`);
+  if (!parts.length) return toast("tinybiscotti's plan didn't match what you said. Try again, or split by length."); if (parts.length < count) notes.push(`This made ${parts.length} ${parts.length === 1 ? "part" : "parts"}, not ${count}.`);
   if (smart) { const time = (l) => l.reduce((n, y) => n + y.e - y.s, 0), cut = 1 - time(r.m.lines.filter((l) => skip.includes(l.n))) / time(r.m.lines); if (cut > 0.25) notes.push(`About ${Math.round(cut * 100)}% of what you said was left out. Check nothing important is missing.`); }
-  for (const q of parts) q.scenes = await takeStills(buildScenes(q.c, { ...r.m, style, uid, format: "reel" }));
+  for (const q of parts) q.scenes = framePeople(await takeStills(buildScenes(q.c, { ...r.m, style, uid, format: "reel" })), "reel");
   const series = uid(), made = parts.map(({ x, c, h, title, scenes }, i) => {
     const p = newProject({ name: `${from.title}, part ${i + 1}${title ? ": " + title : ""}`.slice(0, 100), format: "reel", scenes: [] }, { style: copy(from.style), facts: from.facts || "", caption: String(x.caption || "").slice(0, 1500), edit: style.id, series, hookType: h ? h.type : null, hookText: h?.text || "", script: copy(from.script), scenes });
     if (h?.text) p.scenes.unshift(hookScene(h, { ...r.m, uid })); markPart(p.scenes, { n: i + 1, of: parts.length, next: parts[i + 1]?.title, uid }); setEnd(p); save(p.id);
@@ -575,7 +575,7 @@ const views = { planner: plannerPage, carousel: () => viewMaker("post", makerHel
 let at = null;
 // Hook vault ----------------------------------------------------------
 function hooksPage() { return viewHooks({ main, state, esc, opts,
-  star: (id, on) => star(id, on).then((ok) => ok || toast("Couldn't save that on Claude. Try again.")),
+  star: (id, on) => star(id, on).then((ok) => ok || toast("Couldn't save that on tinybiscotti. Try again.")),
   copyLine: (t) => navigator.clipboard.writeText(t).then(() => toast("Line copied"), () => toast("Couldn't copy. Select the line and copy it instead.")),
   useOpener: (kind, line, type) => { const p = newProject({ name: line.replace(/[.?!]+$/, "").slice(0, 60), format: "reel", scenes: openerScenes(kind, line) }, { hookType: type, hookText: line }); tab = "text"; open(p.id); setTimeout(() => { if (P?.id === p.id) { layer = P.scenes[0].layers[0].id; panel(); player.paint(); toast("Make the line yours, then add your clips."); } }, 60); },
   useHook: (h) => {

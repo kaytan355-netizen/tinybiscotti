@@ -33,7 +33,7 @@ export function outline(p) {
 }
 /** Small pictures of the finished video, evenly spread, with everything already on it. */
 export async function gatherLook(p, onStep, signal) {
-  const sample = await assistant(); if (!sample) throw new Error("Claude can't be reached from here. Open your studio on claude.ai.");
+  const sample = await assistant(); if (!sample) throw new Error("tinybiscotti can't be reached from here. Open your studio from its own link.");
   const max = Math.min(10, (await sample.limits().catch(() => null))?.images?.maxCount || 0), len = total(p), n = Math.min(max, Math.max(1, Math.ceil(len / 1.5))), images = [], times = [], { w, h } = FORMATS[p.format], k = 640 / Math.max(w, h), els = new Map(); await loadFonts(p).catch(() => {});
   for (let i = 0; i < n; i++) {
     if (signal.aborted) return null; onStep(`Watching your video, ${i + 1} of ${n}`); const t = i ? r2((len * (i + 0.5)) / n) : 0.4, x = spans(p).find((q) => t < q.z) || spans(p).at(-1), src = x.s.cover?.media || x.s.media, at = t - x.a + (x.s.cover ? x.s.cover.start || 0 : x.s.start || 0); let el = null;

@@ -22,3 +22,12 @@ export function cutout(el) {
   }); if (!ok) return null;
   out.width = Math.round(w * big); out.height = Math.round(h * big); ox.globalCompositeOperation = "source-over"; ox.drawImage(el, 0, 0, out.width, out.height); ox.globalCompositeOperation = "destination-in"; ox.imageSmoothingQuality = "high"; ox.drawImage(mask, 0, 0, out.width, out.height); out.head = head; return out;
 }
+/** Where the head is in a frame, as parts of the picture: { x, top, chin }, or null. */
+export function personAt(el) {
+  if (!cutout(el)) return null; const a = mask.width, b = mask.height, d = mx.getImageData(0, 0, a, b).data, wides = []; let top = -1, sum = 0;
+  for (let y = 1; y < b; y++) {
+    let best = 0, at = 0, run = 0; for (let x = 0; x <= a; x++) { if (x < a && d[(y * a + x) * 4 + 3] > 160) run++; else { if (run > best) { best = run; at = x - run / 2; } run = 0; } } // the widest solid stretch in this row
+    if (best < 3) { if (top >= 0 && y - top < 5) { top = -1; wides.length = 0; sum = 0; } if (top < 0) continue; } if (top < 0) top = y; wides.push(best); sum += at;
+    const typical = [...wides].sort((p, q) => p - q)[wides.length >> 1]; if (y - top > 4 && y - top >= typical * 1.45) return { x: sum / wides.length / a, top: top / b, chin: y / b };
+  } return null;
+}

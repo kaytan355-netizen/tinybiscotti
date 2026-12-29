@@ -1,5 +1,5 @@
-import test from "node:test"; import assert from "node:assert/strict";
-import { MOVES, photoPlace, pickMove, moveAll, setMove, photoOf } from "../site/moves.js"; import { buildScenes, editStyle } from "../site/plan.js";
+import fs from "node:fs"; import test from "node:test"; import assert from "node:assert/strict";
+import { MOVES, photoPlace, pickMove, moveAll, setMove, photoOf, frameFor, captionSpot } from "../site/moves.js"; import { buildScenes, editStyle } from "../site/plan.js";
 const wide = { id: "a", kind: "image", name: "a.jpg", w: 1600, h: 1067 }, tall = { id: "b", kind: "image", name: "b.jpg", w: 1080, h: 1920 }, clip = { id: "v", kind: "video", length: 9 }; let k = 0; const uid = () => "x" + ++k;
 const frame = [0, 0, 1080, 1920], base = (w, h) => Math.max(1080 / w, 1920 / h);
 test("a moving photo always fills the frame, whatever its shape, and never jumps", () => {
@@ -15,4 +15,13 @@ test("each photo gets a move that suits it and differs from the last; choices an
 });
 test("edits made for the agent move their photos", () => {
   const scenes = [{ media: wide, start: 0, dur: 3, text: "" }, { media: wide, start: 0, dur: 3, text: "" }], x = { lines: [], clips: [{ id: "C1", media: wide }], style: editStyle("quick-tour-v1"), uid }; assert.deepEqual(buildScenes({ scenes }, x).map((s) => s.motion), ["across", "in"]); assert.equal(new Set(["clean-explainer-v1", "quick-tour-v1", "storyteller-v1"].map((k) => buildScenes({ scenes }, { ...x, style: editStyle(k) })[0].motion + (k === "clean-explainer-v1"))).size, 3, "the three versions open differently"); assert.ok(buildScenes({ scenes }, { ...x, format: "post" }).every((s) => !s.motion));
+});
+test("the presenter is centred and captions stay off the face", () => {
+  const reel = { w: 1080, h: 1920 }, at = (x, top, chin) => ({ x, top, chin }), f = frameFor([at(0.7, 0.3, 0.4), at(0.72, 0.28, 0.42), at(0.1, 0.3, 0.4)], 1920, 1080, reel), wide = 1920 * (1920 / 1080); assert.ok(Math.abs(0.7 * wide - (wide - 1080) * f.focusX - 540) < 2, "one stray reading doesn't move it"); assert.deepEqual([f.top, f.chin], [0.28, 0.42]);
+  assert.equal(frameFor([at(0.02, 0.3, 0.4)], 1920, 1080, reel).focusX, 0, "never past the edge"); assert.equal(frameFor([], 1920, 1080, reel), null); assert.equal(frameFor([at(0.9, 0.3, 0.4)], 1080, 1920, reel).focusX, 0.5);
+  assert.equal(captionSpot(0.68, null), 0.68); assert.equal(captionSpot(0.68, { top: 0.2, chin: 0.4 }), 0.68); for (const face of [{ top: 0.5, chin: 0.64 }, { top: 0.6, chin: 0.72 }, { top: 0.66, chin: 0.9 }]) { const y = captionSpot(0.68, face); assert.ok(y - 0.06 >= face.chin || y + 0.06 <= face.top, JSON.stringify([face, y])); assert.ok(y <= 0.74); }
+  assert.equal(captionSpot(0.68, { top: 0.1, chin: 0.9 }), 0.74, "a face that fills the frame: as low as is safe");
+});
+test("people using the studio only ever see the name tinybiscotti", () => {
+  const dir = new URL("../site/", import.meta.url); for (const f of fs.readdirSync(dir).filter((x) => /\.(js|html)$/.test(x))) for (const line of fs.readFileSync(new URL(f, dir), "utf8").split("\n")) { if (/^(\/\/|\/\*\*| \*)/.test(line)) continue; const shown = line.replace(/\s\/\/ .*$/, "").replace(/\/\*\* .*$/, "").replace(/console\.error\("Claude:"/g, ""); assert.ok(!/(?<![A-Za-z])Claude\b|claude\.ai/.test(shown), f + ": " + shown.match(/.{0,40}(Claude\b|claude\.ai).{0,30}/)?.[0]); }
 });
