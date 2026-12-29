@@ -3,7 +3,7 @@ A content studio for property agents: raw clips in; hooks, captions, edited vide
 It is a claude.ai artifact, "My studio", made of plain JavaScript modules in `site/`. There is no build step.
 
 ## Rules
-- After every change: run both tests, then publish the changed files to the live page. The owner wants every change live straight away.
+- After every change: run both tests, then show the owner and wait for a yes. After the yes, push to `main` and publish the same version to the live page, so the two always match.
 - Publish in patch mode. The `speech/` model files (about 110 MB) live only in the artifact and must never be removed.
 - Saved projects must keep opening. Add fields; don't rename or remove them.
 - Never invent facts, numbers, prices or agent details, in the code, prompts or samples.
