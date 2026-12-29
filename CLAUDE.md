@@ -17,6 +17,7 @@ It is a claude.ai artifact, "My studio", made of plain JavaScript modules in `si
 - `results.js` compares versions. `hooks.js` hook vault. `data.js` formats, fonts, looks and templates.
 
 - `props.js` what appears around the presenter (photo wall, folder, map, circling photos, crayon word, star list, checklist, little window, black and white). Its items must be said, and its pictures come from the agent's own photos or stills of their own clips. `effects.js` the Add an effect list: a new effect goes there, never as another button in the panel.
+- `moves.js` how photos move (push in, pull out, slide, rise, to a detail). It only travels across the agent's real photo, so the home stays true. Every photo gets a move, except in swipe posts. Higgsfield was considered and is on hold until its connector signs in.
 - `storyboard.js` the storyboard. A video is never made before the person has seen it, and they always get three, in different editing styles, kept in `project.versions`. `trio()` in `app.js` picks the styles.
 - `openers.js` first lines to say, for a home, teaching, or a day in the agent's life. Lines are our own words, with no numbers.
 - `preview.js` the moving samples of each editing style in the Edit tab. A new editing style needs a sample there.
@@ -26,7 +27,7 @@ One main button: "Edit my video" reads the speech first if it hasn't been read, 
 
 ## Test
 - `npm test` for the logic.
-- `NODE_PATH=$(npm root -g) node test/browser.mjs <clips folder> <screenshots folder>` for the video flow, `browser2.mjs` for the designer, calendar and reminders, `browser3.mjs` for motion, `browser4.mjs` for the content plan and splitting a talk into parts, `browser5.mjs` for changes asked for in words, `browser6.mjs` for the Presenter tour (add `<fonts folder or -> rooms` for Room by room, or `show` for Show and tell, storyboards, effects and openers). Run them at the same time. They need `talk.webm` (14s, with sound), `kitchen.webm` (6s), `person.png`, `house.jpg`, `presenter.webm` (14s, someone standing, with sound), `living.jpg` and `mall.jpg`. Reference videos agents send are for studying the style: never put them, or people in them, in this repo. Claude's answers are stand-ins, so it doesn't judge the writing.
+- `NODE_PATH=$(npm root -g) node test/browser.mjs <clips folder> <screenshots folder>` for the video flow, `browser2.mjs` for the designer, calendar and reminders, `browser3.mjs` for motion, `browser4.mjs` for the content plan and splitting a talk into parts, `browser5.mjs` for changes asked for in words, `browser7.mjs` for moving photos, `browser6.mjs` for the Presenter tour (add `<fonts folder or -> rooms` for Room by room, or `show` for Show and tell, storyboards, effects and openers). Run them at the same time. They need `talk.webm` (14s, with sound), `kitchen.webm` (6s), `person.png`, `house.jpg`, `presenter.webm` (14s, someone standing, with sound), `living.jpg` and `mall.jpg`. Reference videos agents send are for studying the style: never put them, or people in them, in this repo. Claude's answers are stand-ins, so it doesn't judge the writing.
 
 ## Design direction
 Avoid what typical agent posts do: big SOLD stamps, pale text on busy photos, clashing colours, headshots and stickers over the room. The photo leads; status is a small tag; colours come from the photo or a white page.

@@ -4,6 +4,7 @@ import { FORMATS, STYLES, FONTS, ROLE_SIZE } from "./data.js";
 import { draw, total, loadFonts } from "./engine.js";
 import { loadMedia } from "./player.js";
 import { assistant } from "./assist.js";
+import { MOVES as PHOTO_MOVES, setMove, photoOf } from "./moves.js";
 import { PROPS } from "./props.js";
 import { momentLayers, starCues, findSaid, SHOWS } from "./motion.js";
 import { linesOf, clipsOf, strayNumbers } from "./plan.js";
@@ -28,7 +29,7 @@ export function spokenAt(p) {
 export const itemsOf = (p) => { let n = 0; return spans(p).flatMap(({ s, a }, i) => s.layers.map((l) => ({ id: "T" + ++n, l, s, a, i }))); };
 /** The project written out so Claude can refer to its parts. */
 export function outline(p) {
-  const items = itemsOf(p); return spans(p).map(({ s, a, z }, i) => `Scene ${i + 1}, ${secs(a)}-${secs(z)}: ${s.media ? `${s.media.kind} "${str(s.media.name, 60)}"${s.media.kind === "video" ? `, sound ${Math.round((s.volume ?? 1) * 100)}%` : ""}` : s.end ? "end card" : "plain background"}, starts with ${s.enter || "cut"}${s.motion && s.motion !== "none" ? `, slow zoom ${s.motion}` : ""}${s.cover ? ", other footage shown over the voice" : ""}${s.zooms?.length ? `, zooms at ${s.zooms.map((q) => secs(a + q.at)).join(", ")}` : ""}.${items.filter((x) => x.s === s).map(({ id, l }) => `\n  ${id}: ${l.anim === "words" ? "captions" : l.role} "${str(l.text, 90).replace(/\n/g, " / ")}", ${secs(a + (l.delay || 0))}-${secs(l.until ? a + l.until : z)}`).join("")}`).join("\n");
+  const items = itemsOf(p); return spans(p).map(({ s, a, z }, i) => `Scene ${i + 1}, ${secs(a)}-${secs(z)}: ${s.media ? `${s.media.kind} "${str(s.media.name, 60)}"${s.media.kind === "video" ? `, sound ${Math.round((s.volume ?? 1) * 100)}%` : ""}` : s.end ? "end card" : "plain background"}, starts with ${s.enter || "cut"}${s.motion && s.motion !== "none" ? `, ${photoOf(s) ? "photo moves: " + s.motion : "slow zoom " + s.motion}` : ""}${s.cover ? ", other footage shown over the voice" : ""}${s.zooms?.length ? `, zooms at ${s.zooms.map((q) => secs(a + q.at)).join(", ")}` : ""}.${items.filter((x) => x.s === s).map(({ id, l }) => `\n  ${id}: ${l.anim === "words" ? "captions" : l.role} "${str(l.text, 90).replace(/\n/g, " / ")}", ${secs(a + (l.delay || 0))}-${secs(l.until ? a + l.until : z)}`).join("")}`).join("\n");
 }
 /** Small pictures of the finished video, evenly spread, with everything already on it. */
 export async function gatherLook(p, onStep, signal) {
@@ -75,7 +76,7 @@ export function applyChanges(raw, p, { uid, ask = "", brand = null, endCard = nu
   }
   for (const c of of("scene")) {
     const s = q.scenes[c.scene - 1]; if (!s) { problems.push("One step was about a scene that isn't there, so it was skipped."); continue; } const was = JSON.stringify(s);
-    if (c.dim !== undefined) s.dim = num(c.dim, 0, 0.7, s.dim); if (c.volume !== undefined && s.media?.kind === "video") s.volume = num(c.volume, 0, 1, s.volume); if (["none", "in", "out"].includes(c.motion)) s.motion = c.motion; if (["fill", "whole"].includes(c.fit)) s.fit = c.fit;
+    if (c.dim !== undefined) s.dim = num(c.dim, 0, 0.7, s.dim); if (c.volume !== undefined && s.media?.kind === "video") s.volume = num(c.volume, 0, 1, s.volume); if (["none", "in", "out"].includes(c.motion) || (PHOTO_MOVES[c.motion] && photoOf(s))) { const was = s.motion; if (photoOf(s)) { if (was !== c.motion) setMove(s, c.motion); } else s.motion = c.motion; if (c.motion === "detail") { s.moveX = num(c.x, 0, 1, s.moveX ?? 0.5); s.moveY = num(c.y, 0, 1, s.moveY ?? 0.5); } } if (["fill", "whole"].includes(c.fit)) s.fit = c.fit;
     for (const k of ["light", "warm"]) if (c[k] !== undefined && s.media) s[k === "light" ? "lightness" : "warmth"] = num(c[k], -1, 1, 0); if (c.remove === true && q.scenes.length > 1) { s._gone = true; done.push(`Removed scene ${c.scene}`); } else if (JSON.stringify(s) !== was) done.push(`Changed scene ${c.scene}`);
   }
   for (const c of of("text")) {

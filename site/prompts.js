@@ -1,6 +1,6 @@
 // What Claude is asked. Change one prompt at a time, raise its version, and run `npm test`.
 import { SKETCH } from "./motion.js";
-export const VERSIONS = { hooks: "hooks-v3", plan: "plan-v6", repurpose: "repurpose-v2", slides: "slides-v1", posts: "posts-v2", parts: "parts-v1", change: "change-v3" };
+export const VERSIONS = { hooks: "hooks-v3", plan: "plan-v6", repurpose: "repurpose-v2", slides: "slides-v1", posts: "posts-v2", parts: "parts-v1", change: "change-v4" };
 const RULES = `Rules that always apply:
 - You are working for a property agent. A wrong claim in an advert can get them into trouble.
 - Use only facts found in <said> or <facts>. Never invent or round numbers, prices, sizes, distances, awards, scarcity or results.
@@ -210,7 +210,7 @@ Steps you can use. All times are seconds in the video as it is now, even after a
 - {"do":"zoom","at":0,"seconds":2,"amount":"soft","x":0.5,"y":0.4}: pushes in on a point. "amount" is "soft" or "strong". x and y run from 0 to 1.
 - {"do":"move","at":4,"type":"flash"}: a transition at that moment: "cut", "fade", "zoom", "slide", "push", "flash", "whip", "rush" or "wipe". Only where the picture really changes.
 - {"do":"cut","from":2,"to":3}: takes that time out. Never inside a sentence, and never so that the meaning changes.
-- {"do":"scene","scene":1} plus any of "dim" 0-0.7, "volume" 0-1, "motion" "none", "in" or "out", "fit" "fill" or "whole", "light" -1 to 1, "warm" -1 to 1, "remove":true. Keep "light" and "warm" within 0.4, so the home still looks true to life.
+- {"do":"scene","scene":1} plus any of "dim" 0-0.7, "volume" 0-1, "motion" "none", "in" or "out" (a photo can also use "across", "rise", or "detail" with "x" and "y" from 0 to 1 for the point in the photo to end on), "fit" "fill" or "whole", "light" -1 to 1, "warm" -1 to 1, "remove":true. Keep "light" and "warm" within 0.4, so the home still looks true to life.
 - {"do":"order","scene":3,"before":1}: moves a scene. "before":null puts it last.
 - {"do":"look"} plus any of "style" (${m.styles.join(", ")}), "font" (${m.fonts.join(", ")}), "color", "accent".
 - {"do":"music","volume":0.2}: only if the project has its own music.

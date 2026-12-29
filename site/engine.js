@@ -1,7 +1,7 @@
 // Draws a project onto a canvas. The preview, the thumbnails and the exported file all use this.
 import { FORMATS, ROLE_SIZE } from "./data.js";
 
-import { MOVES_FX, bandNow, smear } from "./motion.js"; import { PROPS_FX, windowNow, windowSpot, monoNow } from "./props.js";
+import { MOVES_FX, bandNow, smear } from "./motion.js"; import { photoPlace } from "./moves.js"; import { PROPS_FX, windowNow, windowSpot, monoNow } from "./props.js";
 const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v));
 const ease = (v) => 1 - (1 - clamp(v)) ** 3;
 export const total = (p) => p.scenes.reduce((n, s) => n + s.dur, 0);
@@ -84,9 +84,12 @@ export function mixWords(text) {
   return list.map((w, i) => ({ w: w.replace(/\*/g, ""), big: big[i] }));
 }
 
+/** Where the picture was last drawn on a canvas, so a tap can be matched to a point in it. */
+export const placed = new WeakMap();
 /** Draws one moment. Returns the boxes so the editor can select and drag them.
  *  opt.pic(layer, i) gives a layer's photo, opt.person the cut-out person, opt.prev the last frame of the scene before. */
 export function draw(ctx, p, scene, t, media, opt = {}) {
+  placed.delete(ctx.canvas);
   const { w: W, h: H } = FORMATS[p.format], st = p.style, boxes = [], u = Math.min(W, H), enter = scene.enter || "cut", inT = opt.still ? 1 : clamp(t / (ENTER[enter] || 0.3)), moving = opt.prev && inT < 1 && !opt.still;
   ctx.save();
   if (moving && enter === "slide") { const e = ease(inT); ctx.drawImage(opt.prev, -W * e, 0, W, H); ctx.translate(W * (1 - e), 0); }
@@ -101,10 +104,8 @@ export function draw(ctx, p, scene, t, media, opt = {}) {
   if (mw) {
     let k = Math.max(RW / mw, RH / mh);
     if (scene.fit === "whole") k = Math.min(RW / mw, RH / mh);
-    if (scene.motion === "in") k *= 1 + 0.08 * (t / scene.dur);
-    if (scene.motion === "out") k *= 1.08 - 0.08 * (t / scene.dur);
     if (enter === "zoom") k *= 1 + 0.18 * (1 - ease(inT));
-    const px = scene.focusX ?? 0.5, py = scene.focusY ?? 0.5 - 0.3 * band - 0.24 * win; place = [RX + (RW - mw * k) * px, RY + (RH - mh * k) * py, mw * k, mh * k];
+    const px = scene.focusX ?? 0.5, py = scene.focusY ?? 0.5 - 0.3 * band - 0.24 * win; place = photoPlace(scene, t, [RX, RY, RW, RH], mw, mh, k, py, px); placed.set(ctx.canvas, place);
     for (const z of scene.zooms || []) { const e = Math.min(ease((t - z.at) / 0.35), ease((z.at + z.dur - t) / 0.35)); if (e <= 0) continue; const f = 1 + (z.k - 1) * e, cx = RX + RW * z.x, cy = RY + RH * z.y; place = [cx + (place[0] - cx) * f, cy + (place[1] - cy) * f, place[2] * f, place[3] * f]; }
     ctx.save(); ctx.beginPath(); ctx.rect(RX, RY, RW, RH); ctx.clip(); ctx.drawImage(media, ...place); if (!opt.person) tone();
     if (scene.dim) { ctx.fillStyle = `rgba(15,8,10,${scene.dim})`; ctx.fillRect(RX, RY, RW, RH); }
@@ -179,6 +180,7 @@ export function draw(ctx, p, scene, t, media, opt = {}) {
   }
   if (enter === "flash" && inT < 1) { ctx.fillStyle = `rgba(255,255,255,${0.75 * (1 - ease(inT))})`; ctx.fillRect(0, 0, W, H); }
   if (moving && enter === "wipe") { const x = W * smooth(inT); ctx.save(); ctx.beginPath(); ctx.rect(x, 0, W - x, H); ctx.clip(); ctx.drawImage(opt.prev, 0, 0, W, H); ctx.restore(); ctx.fillStyle = "#fff"; ctx.fillRect(x - 5, 0, 10, H); }
+  if (opt.aim && place && scene.motion === "detail") { const x = place[0] + (scene.moveX ?? 0.5) * place[2], y = place[1] + (scene.moveY ?? 0.5) * place[3]; ctx.save(); ctx.lineWidth = 14; ctx.strokeStyle = "rgba(42,17,23,.6)"; ctx.beginPath(); ctx.arc(x, y, u * 0.055, 0, 7); ctx.stroke(); ctx.lineWidth = 7; ctx.strokeStyle = "#fff"; ctx.stroke(); ctx.restore(); }
   if (opt.guide && FORMATS[p.format].safe) {
     ctx.fillStyle = "rgba(214,31,92,.22)";
     ctx.fillRect(0, 0, W, 250); ctx.fillRect(0, H - 400, W, 400); ctx.fillRect(W - 150, 250, 150, H - 650);

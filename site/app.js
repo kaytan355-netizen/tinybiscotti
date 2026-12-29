@@ -1,5 +1,5 @@
 import { FORMATS, PLATFORMS, FONTS, STYLES, TEMPLATES, ROLE_SIZE } from "./data.js";
-import { draw, thumb, total, sceneAt, loadFonts, timed } from "./engine.js";
+import { draw, thumb, total, sceneAt, loadFonts, timed, placed } from "./engine.js";
 import { Player, loadMedia } from "./player.js";
 import { state, save, remove, connect, saveText, addFile, upload, download, mediaFile, star } from "./store.js";
 import { transcribe, stopListening, retime, LANGUAGES } from "./speech.js";
@@ -9,7 +9,7 @@ import { EDITS, editStyle, clipsOf, linesOf, checkPlan, buildScenes, hookScene, 
 import { hooksPrompt, planPrompt, repurposePrompt, partsPrompt, changePrompt, VERSIONS } from "./prompts.js";
 import { gather, claude, why, frame } from "./assist.js";
 import { viewMaker, editSlides } from "./maker.js";
-import { SKETCH } from "./motion.js"; import { playSamples } from "./preview.js"; import { TRIO, showStoryboards, scenePicture } from "./storyboard.js"; import { openerScenes } from "./openers.js"; import { EFFECTS, effect, startEffect } from "./effects.js"; import { PROPS, manyPics } from "./props.js";
+import { SKETCH } from "./motion.js"; import { playSamples } from "./preview.js"; import { TRIO, showStoryboards, scenePicture } from "./storyboard.js"; import { MOVES, photoOf, pickMove, moveAll, setMove } from "./moves.js"; import { openerScenes } from "./openers.js"; import { EFFECTS, effect, startEffect } from "./effects.js"; import { PROPS, manyPics } from "./props.js";
 import { ELEVATE, gatherLook, applyChanges, cutScene } from "./change.js";
 import { viewPlanner } from "./planner.js";
 import { PILLARS } from "./ideas.js";
@@ -101,6 +101,7 @@ function viewEditor() {
   <div class="strip" id="strip"></div><aside class="panel"><div class="tabs" role="tablist">${[["ai", "Edit"], ["scene", "Clip"], ["text", "Words"], ["style", "Look"], ["plan", "Plan"]].map(([k, n]) => `<button role="tab" data-tab="${k}">${n}</button>`).join("")}</div><div class="tabbody" id="tab"></div></aside></div>`;
   const cv = $("#cv"); cv.width = FORMATS[P.format].w; cv.height = FORMATS[P.format].h;
   player = new Player(cv, (t, a) => {
+    if (watchEnd && player?.playing && t >= watchEnd.at) { const w = watchEnd; watchEnd = null; return w.back(); }
     const s = $("#seek"); if (!s) return; s.max = total(P); s.value = t; $("#clock").textContent = `${t.toFixed(1)} / ${total(P).toFixed(1)}s`;
     if (player?.playing && a.i !== sel) { sel = a.i; layer = null; marks(); if (tab === "scene" || tab === "text") panel(); }
     const gone = player?.missing.has(a.scene.id) || (a.scene.cover && player?.missing.has(a.scene.id + ":b")); $("#miss").hidden = !gone; if (gone) $("#miss").textContent = `${a.scene.media?.name || "This clip"} isn't on this device. Add it again here.`;
@@ -119,6 +120,7 @@ function viewEditor() {
     stopPlay(); const [x, y] = at(e), hit = [...player.boxes].reverse().find((b) => x > b.x && x < b.x + b.w && y > b.y && y < b.y + b.h);
     layer = hit?.id || null; player.opt.selected = layer;
     if (hit) { const l = cur(); drag = { x, y, lx: l.x, ly: l.y, l }; cv.setPointerCapture(e.pointerId); tab = "text"; }
+    const s = scene(), pl = placed.get(cv); if (!hit && tab === "scene" && s.motion === "detail" && photoOf(s) && pl) { s.moveX = Math.min(1, Math.max(0, (x - pl[0]) / pl[2])); s.moveY = Math.min(1, Math.max(0, (y - pl[1]) / pl[3])); changed(true); panel(); return watchScene(); }
     panel(); player.paint();
   };
   cv.onpointermove = (e) => { if (!drag) return; const [x, y] = at(e); if (!drag.moved) { if (Math.hypot(x - drag.x, y - drag.y) < 8) return; if (drag.l.stack) for (const b of player.boxes) { const o = scene().layers.find((k) => k.id === b.id); if (o?.stack) { o.y = b.mid; delete o.stack; } delete scene().flow; } drag.ly = drag.l.y; delete drag.l.clear; drag.moved = true; } let nx = drag.lx + (x - drag.x) / cv.width; if (Math.abs(nx - 0.5) < 0.02) nx = 0.5; drag.l.x = Math.min(0.98, Math.max(0.02, nx)); drag.l.y = Math.min(0.97, Math.max(0.03, drag.ly + (y - drag.y) / cv.height)); player.paint(); };
@@ -126,8 +128,9 @@ function viewEditor() {
   main.ondragover = (e) => { if (e.dataTransfer?.types.includes("Files")) e.preventDefault(); };
   main.ondrop = (e) => { if (e.dataTransfer?.files.length && P) { e.preventDefault(); takeFiles([...e.dataTransfer.files]); } };
 }
-function toggle() { if (player.playing) stopPlay(); else { player.opt.selected = null; $("#play").textContent = "Pause"; player.play(() => ($("#play").textContent = "Play")); } }
-function stopPlay() { player.pause(); if ($("#play")) $("#play").textContent = "Play"; player.paint(); }
+let watchEnd = null;
+function toggle() { watchEnd = null; if (player.playing) stopPlay(); else { player.opt.selected = null; $("#play").textContent = "Pause"; player.play(() => ($("#play").textContent = "Play")); } }
+function stopPlay() { watchEnd = null; player.pause(); if ($("#play")) $("#play").textContent = "Play"; player.paint(); }
 function marks() { $$(".sc").forEach((b, i) => b.setAttribute("aria-pressed", i === sel)); $(`.sc[aria-pressed=true]`)?.scrollIntoView({ block: "nearest", inline: "nearest" }); }
 function strip() {
   $("#strip").innerHTML = P.scenes.map((s, i) => `<button class="sc" data-i="${i}" aria-label="Scene ${i + 1}" aria-pressed="${i === sel}"><canvas></canvas><span>${s.dur.toFixed(1)}s</span></button>`).join("") + `<button id="addclips">Add clips</button><button id="addscene">Add blank scene</button>`;
@@ -152,11 +155,11 @@ async function takeFiles(files) {
     const m = await addFile(f), el = await loadMedia(m);
     if (!el) { toast(`This browser can't open ${f.name}. Try an MP4 or JPG.`); continue; }
     const dur = m.kind === "video" ? Math.floor(el.duration * 10) / 10 || 5 : 4;
-    if (clear(el)) m.alpha = true;
+    if (clear(el)) m.alpha = true; if (m.kind === "image") { m.w = el.naturalWidth; m.h = el.naturalHeight; }
     if (m.kind === "video") m.length = +el.duration.toFixed(2);
     let s = first === null && (target || (!scene().media ? scene() : null));
     if (!s) { s = { id: uid(), layers: [], backdrop: "plain" }; proj.scenes.splice(++sel, 0, s); }
-    Object.assign(s, { media: m, start: 0, dur, dim: s.dim ?? (s.layers.length ? 0.2 : 0) }); first ??= proj.scenes.indexOf(s);
+    Object.assign(s, { media: m, start: 0, dur, dim: s.dim ?? (s.layers.length ? 0.2 : 0) }); if (photoOf(s) && !s.motion && proj.format !== "post") Object.assign(s, pickMove(m, proj.scenes.slice(0, proj.scenes.indexOf(s)).findLast(photoOf))); first ??= proj.scenes.indexOf(s);
     upload(m, f).then((reason) => {
       save(proj.id); if (reason && !notes.has(reason)) { notes.add(reason); toast(`${f.name}: ${reason}`); }
       shareAsset(m);
@@ -233,10 +236,11 @@ const planFields = (p) => `${p.brief ? `<div class="flag" style="margin-top:14px
 
 function panel() {
   if (!P || !$("#tab")) return; $$("[data-tab]").forEach((b) => b.setAttribute("aria-selected", b.dataset.tab === tab));
-  const s = scene(), l = cur(), box = $("#tab"); player.opt.selected = player.playing ? null : layer;
+  const s = scene(), l = cur(), box = $("#tab"); player.opt.selected = player.playing ? null : layer; player.opt.aim = tab === "scene";
   if (tab === "scene") box.innerHTML = `<div class="row" style="margin-top:8px"><button class="go" data-a="media">${s.media ? "Replace clip" : "Add a clip or photo"}</button>${s.media ? `<button data-a="nomedia">Remove</button>` : ""}</div>${s.media ? `<p class="note" style="margin-top:8px;overflow-wrap:anywhere">${esc(s.media.name)}</p>` : ""}
+    ${photoOf(s) ? `<h3>How the photo moves</h3><div class="moves" role="group" aria-label="How the photo moves">${Object.entries(MOVES).map(([k, n]) => `<button data-move="${k}" aria-pressed="${(s.motion || "none") === k}">${n}</button>`).join("")}</div>${s.motion === "detail" ? `<p class="note" style="margin-top:8px">Tap the photo where it should end.</p>` : ["across", "rise"].includes(s.motion) ? `<p class="note" style="margin-top:8px">Tap it again to go the other way.</p>` : ""}${P.format !== "post" && P.scenes.filter((x) => photoOf(x) && !x.motion).length > 1 ? `<button data-a="moveall" style="margin-top:8px">Move every photo</button>` : ""}` : ""}
     ${s.media?.kind === "video" ? range("scene.start", "Start from", s.start || 0, 0, Math.max(0.1, (s.media.length || 60) - 0.5), 0.1, "s") : ""}${range("scene.dur", "Length", s.dur, 0.5, s.media?.kind === "video" ? Math.max(0.5, (s.media.length || 60) - (s.start || 0)) : 30, 0.1, "s")}
-    ${s.media ? pct("scene.dim", "Darken behind words", s.dim || 0) + (s.media.kind === "video" ? pct("scene.volume", "Clip sound", s.volume ?? 1) : "") + pickOne("scene.fit", "Fit", [["fill", "Fill the frame"], ["whole", "Show it all"]], s.fit || "fill") + pct("scene.focusX", "Move left or right", s.focusX ?? 0.5) + pickOne("scene.motion", "Slow zoom", [["none", "None"], ["in", "Zoom in"], ["out", "Zoom out"]], s.motion || "none") + `<div class="two">${range("scene.lightness", "Brightness", s.lightness || 0, -1, 1, 0.1)}${range("scene.warmth", "Warmth", s.warmth || 0, -1, 1, 0.1)}</div>${s.zooms?.length ? `<button data-a="nozooms" style="margin-top:10px">Remove ${s.zooms.length} added ${s.zooms.length === 1 ? "zoom" : "zooms"}</button>` : ""}` : pickOne("scene.backdrop", "Background", [["plain", "Plain"], ["window", "Window light"], ["sun", "Sun"], ["arch", "Arches"]], s.backdrop)}
+    ${s.media ? pct("scene.dim", "Darken behind words", s.dim || 0) + (s.media.kind === "video" ? pct("scene.volume", "Clip sound", s.volume ?? 1) : "") + pickOne("scene.fit", "Fit", [["fill", "Fill the frame"], ["whole", "Show it all"]], s.fit || "fill") + pct("scene.focusX", "Move left or right", s.focusX ?? 0.5) + (photoOf(s) ? "" : pickOne("scene.motion", "Slow zoom", [["none", "None"], ["in", "Zoom in"], ["out", "Zoom out"]], s.motion || "none")) + `<div class="two">${range("scene.lightness", "Brightness", s.lightness || 0, -1, 1, 0.1)}${range("scene.warmth", "Warmth", s.warmth || 0, -1, 1, 0.1)}</div>${s.zooms?.length ? `<button data-a="nozooms" style="margin-top:10px">Remove ${s.zooms.length} added ${s.zooms.length === 1 ? "zoom" : "zooms"}</button>` : ""}` : pickOne("scene.backdrop", "Background", [["plain", "Plain"], ["window", "Window light"], ["sun", "Sun"], ["arch", "Arches"]], s.backdrop)}
     ${pickOne("scene.enter", "How it starts", [["cut", "Straight cut"], ["fade", "Fade in"], ["zoom", "Quick zoom"], ["slide", "Slide across"], ["push", "Push up"], ["flash", "Flash"], ["whip", "Whip blur sideways"], ["rush", "Rush blur forwards"], ["wipe", "Before and after wipe"]], s.enter || "cut")}
     ${coverFields(s)}<h3>This scene</h3><div class="row"><button data-a="left"${sel ? "" : " disabled"}>Move earlier</button><button data-a="right"${sel < P.scenes.length - 1 ? "" : " disabled"}>Move later</button><button data-a="split">Split here</button><button data-a="dup">Duplicate</button><button data-a="del"${P.scenes.length > 1 ? "" : " disabled"}>Delete</button></div>
     <h3>End card</h3><div class="row"><button data-a="endcard">${P.scenes.some((x) => x.end) ? "Refresh my end card" : "Add my end card"}</button></div><h3>Music for the whole video</h3>${P.music ? `<p class="note" style="overflow-wrap:anywhere">${esc(P.music.name)}</p>${pct("music.volume", "Music volume", P.music.volume)}<button data-a="nomusic">Remove music</button>` : `<button data-a="music">Add music</button><p class="note" style="margin-top:6px">Only use music you have the rights to.</p>`}`;
@@ -262,8 +266,11 @@ function panel() {
   if ($("#fx-add")) $("#fx-add").onclick = () => pickPhotos((ms) => { l.pics = l.role !== "cards" && !manyPics(l.role) ? [ms[0]] : [...(l.pics || []), ...ms].slice(0, PROPS[l.role]?.[2] || 8); changed(true); panel(); });
   $$("[data-unpic]", box).forEach((b) => (b.onclick = () => { l.pics.splice(+b.dataset.unpic, 1); changed(true); panel(); }));
   if ($("#f-cover")) $("#f-cover").onchange = (e) => { const c = clipsOf(P).find((x) => x.media.id === e.target.value); keepScript(P); if (c) s.cover = { media: c.media, start: 0 }; else delete s.cover; changed(true); panel(); };
+  $$("[data-move]", box).forEach((b) => (b.onclick = () => { stopPlay(); setMove(s, b.dataset.move); changed(true); panel(); $(`[data-move="${b.dataset.move}"]`)?.focus({ preventScroll: true }); s.motion === "none" ? player.paint() : watchScene(); }));
   $$("[data-a]", box).forEach((b) => (b.onclick = () => act(b.dataset.a)));
 }
+/** Plays just this scene, then goes back to its start. */
+function watchScene() { const from = P.scenes.slice(0, sel).reduce((n, x) => n + x.dur, 0) + 0.001, mine = P; player.time = from; player.opt.selected = null; watchEnd = { at: from + scene().dur - 0.05, back: () => { stopPlay(); if (P === mine) { player.seek(from); } } }; $("#play").textContent = "Pause"; player.play(() => { $("#play").textContent = "Play"; if (P === mine) player.seek(from); }); }
 const PLAIN = { key: ["Big word", 0.35], small: ["small words", 0.45], caption: ["type what you say\none line at a time", 0.62] };
 function addLayer(r) {
   stopPlay(); const s = scene(), n = { ...(PLAIN[r] ? { role: r, text: PLAIN[r][0], x: 0.5, y: PLAIN[r][1], align: "center", anim: r === "caption" ? "words" : "rise" } : startEffect(r)), id: uid() }, most = PROPS[r]?.[2] || (r === "cards" ? 6 : 0);
@@ -281,7 +288,7 @@ const fxFields = (l) => l.role === "sketch" ? `${pickOne("layer.what", "What to 
 const windowFields = (l) => range("layer.delay", "Appears after", l.delay || 0, 0, Math.max(0.1, scene().dur - 0.3), 0.1, "s") + range("layer.until", "Goes away at (0 means it stays)", l.until || 0, 0, scene().dur, 0.1, "s");
 const coverFields = (s) => { const list = clipsOf(P).filter((c) => c.media.id !== s.media?.id); return !s.media || (!list.length && !s.cover) ? "" : `<label>Show over the voice<select id="f-cover">${opts([["", "Nothing, show this clip"], ...list.map((c) => [c.media.id, c.media.name])], s.cover?.media.id || "")}</select></label>${s.cover?.media.kind === "video" ? range("cover.start", "Start b-roll from", s.cover.start || 0, 0, Math.max(0.1, (s.cover.media.length || 60) - 0.5), 0.1, "s") : ""}`; };
 function act(a) {
-  if (a === "addclips") return pick(null); if (a === "effects") return effectsDialog();
+  if (a === "addclips") return pick(null); if (a === "effects") return effectsDialog(); if (a === "moveall") { stopPlay(); const n = moveAll(P.scenes, P.format); changed(true); panel(); player.paint(); return toast(`${n} photos now move. Play it through.`, "Undo", () => { travel(true); panel(); }); }
   const s = scene(), move = (d) => { P.scenes.splice(sel, 1); sel += d; P.scenes.splice(sel, 0, s); changed(true); go(sel); };
   if (a === "speech") return speechDialog(); if (a === "copywords") return navigator.clipboard.writeText(spokenText(cur())).then(() => toast("Words copied"), () => toast("Couldn't copy. Select the words and copy them instead."));
   if (a === "version") return makeVersion(P);

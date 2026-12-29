@@ -1,5 +1,6 @@
 // Turns Claude's edit plan into scenes. Nothing here trusts the plan: every line number, clip and time is checked
 // against what is really in the project, and anything that doesn't exist is dropped and reported.
+import { pickMove, photoOf } from "./moves.js";
 import { momentLayers, starCues, numbersIn, findSaid, unstar, SKETCH, SHOWS } from "./motion.js";
 const round = (n) => +n.toFixed(2);
 export const HOOK_MAX = 4;
@@ -78,7 +79,7 @@ export function buildScenes(checked, { lines, clips, style, uid, format = "reel"
     let cues = s.run.map((l) => [l.s, l.e, l.text, ...(l.w ? [l.w] : [])]); if (!style.kinetic) return { cues, text: cues.map((c) => c[2]).join("\n") }; const strong = s.strong?.length ? s.strong : numbersIn(cues); cues = starCues(cues, strong);
     const m = momentLayers(s.moments || [], cues, { start: out.start, dur: out.dur, clips, uid }); layers.push(...m.layers.map((l) => (wide && l.role === "sketch" ? { ...l, y: 0.6 } : l))); (checked.problems ||= []).push(...m.problems); return { cues, text: cues.map((c) => c[2]).join("\n"), look: "kinetic", hot: false, ...(style.quiet ? { quiet: true } : {}), ...(m.skip.length ? { skip: m.skip } : {}) }; };
   const from = new Map(), media = new Map(clips.map((c) => [c.media.id, c.media])), wide = format === "video";
-  return checked.scenes.map((s, i) => {
+  let lastMove = null; return checked.scenes.map((s, i) => {
     const fx = { big: { role: "mix", size: s.text.length > 30 ? 118 : 146 }, search: { role: "search", size: 50 }, pin: { role: "pin", size: 50, y: 0.42 }, count: { anim: "count" } }[s.effect], layers = s.text ? [words(s.effect === "big" ? s.text : s.text.replace(/\*/g, ""), { anim: "pop", ...(wide ? { y: 0.2 } : {}), ...fx })] : [], out = { id: uid(), backdrop: "plain", enter: s.move ? s.move : i ? (style.enter === "whip" && s.cover === null && s.run && i % 4 === 2 ? "whip" : style.enter === "zoom" && i % 2 ? "zoom" : style.enter === "fade" ? "fade" : "cut") : "cut" };
     if (s.run) {
       const a = s.run[0], z = s.run.at(-1), before = lines.find((l) => l.n === a.n - 1 && l.media === a.media), after = lines.find((l) => l.n === z.n + 1 && l.media === z.media);
@@ -91,7 +92,7 @@ export function buildScenes(checked, { lines, clips, style, uid, format = "reel"
         out.cover = { media: s.cover, start: video ? round(at) : 0 }; from.set(s.cover.id, at + out.dur);
       }
     } else { out.dur = s.dur; if (s.media) { out.media = s.media; out.start = s.start; out.volume = 0; } else out.backdrop = "window"; }
-    if (style.zoom && (out.media?.kind === "image" || out.dur > style.maxScene || i % 2 === 0)) out.motion = i % 4 < 2 ? "in" : "out";
+    if (photoOf(out) && format !== "post") { Object.assign(out, pickMove(photoOf(out), lastMove, Math.max(0, Object.values(EDITS).indexOf(style)))); lastMove = out; } else if (style.zoom && format !== "post" && (out.dur > style.maxScene || i % 2 === 0)) out.motion = i % 4 < 2 ? "in" : "out";
     out.dim = s.text && out.media ? 0.2 : 0; out.layers = layers.map((l) => ({ ...l, id: uid() })); return out;
   });
 }
