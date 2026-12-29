@@ -52,3 +52,7 @@ What works for agents: one named area or kind of owner, one clear opinion, one r
 ## Reference videos
 - When the user uploads or links a video as a good example, use the `reference-breakdown` skill (`.claude/skills/`): break down the hook and storyline, then give three ideas for property agents.
 - Other skills to reach for: `ffmpeg-skill` (cuts, sound, exports), `shorts` (long video into short clips), `ghost-editor` (talking to camera reels). Our own rules win over theirs: no cropping or zooming, storyboard first, three versions, and never post anything.
+
+## Effects follow the voice
+- Every effect goes through `voice.js`: its words are what is being said, it arrives with them and leaves when they've been said. Nothing may stay on after the talk moves on, unless someone set the time by hand (`auto: false`).
+- `amount.js` keeps effects on screen for the share someone picked (a few, about half, lots; half by default). It never adds a word that wasn't said, never overlaps two effects, and never touches one made by hand (`by: "hand"`).

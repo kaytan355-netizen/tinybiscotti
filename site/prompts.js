@@ -85,7 +85,7 @@ ${material(m)}
 Editing style: ${m.style.name}. ${m.style.about}
 ${m.style.rules.map((r) => "- " + r).join("\n")}
 Target length: ${m.target} seconds, plus or minus 10%.
-${m.hook ? `The video already opens with this hook, so start straight after it and don't repeat it: "${clean(m.hook)}"` : "Start with the strongest line or shot."}
+${m.style.kinetic && m.share ? `The agent wants an effect on screen for about ${Math.round(m.share * 100)}% of the video, spread through it. Give each effect to the words that sell, and leave the rest of the footage clean.\n` : ""}${m.hook ? `The video already opens with this hook, so start straight after it and don't repeat it: "${clean(m.hook)}"` : "Start with the strongest line or shot."}
 An end card with the agent's details is added after your last scene, so don't write one.
 ${m.wish ? `The agent saw a first plan and asked for this change. Follow it where the footage and the rules allow, and say in "notes" if you can't:
 <wish>
