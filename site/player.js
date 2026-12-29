@@ -1,5 +1,5 @@
 // Plays a project in the preview, and records it to a video file.
-import { draw, sceneAt, total, loadFonts } from "./engine.js";
+import { draw, sceneAt, total, loadFonts, hidden } from "./engine.js";
 import { mediaUrl } from "./store.js";
 import { loadCutout, cutoutReady, cutout } from "./cutout.js";
 
@@ -44,7 +44,7 @@ export class Player {
     const a = sceneAt(this.p, this.time), quiet = this.playing || this.recording, el = this.view(a.scene);
     if (quiet && this.last && this.last !== a.scene.id) { const c = (this.prev ??= document.createElement("canvas")); c.width = this.canvas.width; c.height = this.canvas.height; c.getContext("2d").drawImage(this.canvas, 0, 0); this.hasPrev = true; }
     if (!quiet) this.hasPrev = false; this.last = quiet ? a.scene.id : null;
-    let person = null; if (el && a.scene.layers.some((l) => l.behind)) try { person = cutout(el); } catch (e) { console.error("Cut-out:", e); }
+    let person = null; if (el && a.scene.layers.some((l) => l.behind && !hidden(l, a.t) && a.t >= (quiet ? l.delay || 0 : 0))) try { person = cutout(el); } catch (e) { console.error("Cut-out:", e); }
     this.boxes = draw(this.ctx, this.p, a.scene, a.t, el, { pic: (l, i) => this.el(l.id + ":" + i), person, prev: this.hasPrev ? this.prev : null, guide: this.opt.guide && !this.recording, selected: quiet ? null : this.opt.selected, still: !quiet });
     this.onTick?.(this.time, a);
   }

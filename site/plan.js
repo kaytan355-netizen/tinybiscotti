@@ -1,11 +1,14 @@
 // Turns Claude's edit plan into scenes. Nothing here trusts the plan: every line number, clip and time is checked
 // against what is really in the project, and anything that doesn't exist is dropped and reported.
+import { momentLayers, starCues, numbersIn, findSaid, unstar, SKETCH, SHOWS } from "./motion.js";
 const round = (n) => +n.toFixed(2);
 export const HOOK_MAX = 4;
 
 // Editing styles set the pace. The look (fonts and colours) stays separate, in STYLES. Raise the version when you change one.
 export const EDITS = [
   { id: "clean-explainer-v1", name: "Clean explainer", about: "Calm and clear. Slow zooms, few effects.", gap: 0.6, maxScene: 5, zoom: true, enter: "cut", moves: ["cut", "fade", "slide", "wipe"], cap: 80, rules: ["Keep one idea per scene", "Use b-roll for about a quarter of the video", "End on the call to action"] },
+  { id: "presenter-v1", name: "Presenter tour", about: "Words, numbers and pictures land as they're said.", gap: 0.45, maxScene: 4, zoom: true, enter: "whip", moves: ["cut", "whip", "rush", "wipe"], kinetic: true, cap: 88, rules: ["Open with the presenter, then change what is on screen every 2 to 4 seconds", "Cut to b-roll the moment a room or feature is named, then back to the presenter", "Use \"whip\" or \"rush\" when the place changes, and a plain cut inside a room", "Give every named place, big number and possible use a moment"] },
+  { id: "rooms-v1", name: "Room by room", about: "Each room's name types itself on. The price waits until the end.", gap: 0.6, maxScene: 7, zoom: false, enter: "cut", moves: ["cut", "flash", "rush"], kinetic: true, quiet: true, cap: 66, rules: ["Open with a \"stack\" that makes a promise the video keeps, such as \"this is\", \"what you get\", \"near the park\"", "Follow the natural path through the home, one room after another", "Give each room or feature a \"label\" the moment it is named, and cut to it", "Stress few words, only the ones that change a buyer's mind", "If the facts give a price, hold it back and end on a \"stack\" with it. If they don't, end on the best view and leave the price out"] },
   { id: "quick-tour-v1", name: "Quick tour", about: "Fast cuts and big captions, for new listings.", gap: 0.35, maxScene: 3, zoom: false, enter: "zoom", moves: ["cut", "zoom", "slide", "push", "flash", "wipe"], hot: true, cap: 100, rules: ["Prefer short, punchy lines and cut anything slow", "Show the strongest room first, then a natural path through the home", "Use b-roll for about half of the video"] },
   { id: "storyteller-v1", name: "Storyteller", about: "Slower and personal, for client stories.", gap: 1, maxScene: 7, zoom: true, enter: "fade", moves: ["cut", "fade", "wipe"], cap: 76, rules: ["Keep the story in the order it was told", "Keep natural pauses", "Use b-roll only where it shows what is being described"] },
 ];
@@ -21,7 +24,7 @@ export function clipsOf(p) {
 }
 /** What was said, one numbered line per caption. Words corrected in the captions win over the first transcript. */
 export function linesOf(p) {
-  const now = []; for (const s of p.scenes) for (const l of s.layers) if (l.cues && s.media && l.clip === s.media.id) for (const [a, b, text] of l.cues) now.push({ media: l.clip, s: a, e: b, text });
+  const now = []; for (const s of p.scenes) for (const l of s.layers) if (l.cues && s.media && l.clip === s.media.id) for (const [a, b, text, w] of l.cues) now.push({ media: l.clip, s: a, e: b, text: unstar(text), ...(w ? { w } : {}) });
   const key = (x) => x.media + "@" + x.s, seen = new Map(now.map((x) => [key(x), x]));
   const list = p.script?.lines?.length ? p.script.lines.map((x) => ({ ...x, text: seen.get(key(x))?.text ?? x.text })) : [...seen.values()];
   const order = [...new Set(list.map((x) => x.media))];
@@ -38,6 +41,7 @@ export function strayNumbers(text, source) {
 
 const sizeFor = (t) => (t.length > 44 ? 84 : t.length > 26 ? 104 : 132);
 const words = (text, more = {}) => ({ role: "key", text, x: 0.5, y: 0.24, align: "center", anim: "rise", size: sizeFor(text), ...more });
+const arr = (v) => (Array.isArray(v) ? v : []);
 const str = (v, max) => String(v ?? "").replace(/\s+/g, " ").trim().slice(0, max);
 
 /** Keeps the parts of a plan that are real. Returns { scenes, problems }. */
@@ -46,6 +50,9 @@ export function checkPlan(raw, { lines, clips, style, source = "", target = 0, s
   for (const [i, s] of (Array.isArray(raw?.scenes) ? raw.scenes : []).entries()) {
     const at = `Scene ${i + 1}`, text = str(s?.text, 70), out = { text, cover: null, effect: ["big", "search", "pin", "count"].includes(s?.effect) && !(s.effect === "count" && !/\d/.test(text)) ? s.effect : null, move: style.moves.includes(s?.move) ? s.move : null };
     if (s?.cover) { if (clip.has(s.cover)) out.cover = clip.get(s.cover); else problems.push(`${at} asked for a clip that isn't here, so it was left out.`); }
+    out.strong = arr(s?.strong).filter((x) => typeof x === "string").slice(0, 8); out.moments = arr(s?.moments).filter((x) => x && typeof x.say === "string" && SHOWS.includes(x.show) && (x.show !== "sketch" || SKETCH[x.what])).slice(0, 6)
+      .filter((x) => { const odd = strayNumbers([x.text, ...arr(x.lines).map((l) => l?.text)].filter(Boolean).join(" "), source); if (odd.length) problems.push(`${at}: "${odd.join(", ")}" isn't in what you said or your facts, so it wasn't shown.`); return !odd.length; });
+    { const cues = arr(s?.lines).map((n) => line.get(+n)).filter(Boolean).map((l) => [l.s, l.e, l.text, ...(l.w ? [l.w] : [])]); out.moments = out.moments.filter((x) => findSaid(cues, x.say) || (problems.push(`${at}: "${str(x.say, 40)}" isn't what was said there, so nothing was shown for it.`), false)); }
     const stray = strayNumbers(text, source); if (stray.length) problems.push(`${at}: check "${stray.join(", ")}". It isn't in what you said or your facts.`);
     if (Array.isArray(s?.lines) && s.lines.length) {
       const real = s.lines.map(Number).filter((n) => line.has(n)); if (real.length < s.lines.length) problems.push(`${at} used words you didn't say, so they were left out.`);
@@ -66,15 +73,18 @@ export function checkPlan(raw, { lines, clips, style, source = "", target = 0, s
 
 /** Makes editor scenes from a checked plan. */
 export function buildScenes(checked, { lines, clips, style, uid, format = "reel" }) {
+  const speech = (s, out, layers) => { // the captions, with the stressed words marked and anything shown big left out of them
+    let cues = s.run.map((l) => [l.s, l.e, l.text, ...(l.w ? [l.w] : [])]); if (!style.kinetic) return { cues, text: cues.map((c) => c[2]).join("\n") }; const strong = s.strong?.length ? s.strong : numbersIn(cues); cues = starCues(cues, strong);
+    const m = momentLayers(s.moments || [], cues, { start: out.start, dur: out.dur, clips, uid }); layers.push(...m.layers.map((l) => (wide && l.role === "sketch" ? { ...l, y: 0.6 } : l))); (checked.problems ||= []).push(...m.problems); return { cues, text: cues.map((c) => c[2]).join("\n"), look: "kinetic", hot: false, ...(style.quiet ? { quiet: true } : {}), ...(m.skip.length ? { skip: m.skip } : {}) }; };
   const from = new Map(), media = new Map(clips.map((c) => [c.media.id, c.media])), wide = format === "video";
   return checked.scenes.map((s, i) => {
-    const fx = { big: { role: "mix", size: s.text.length > 30 ? 118 : 146 }, search: { role: "search", size: 50 }, pin: { role: "pin", size: 50, y: 0.42 }, count: { anim: "count" } }[s.effect], layers = s.text ? [words(s.effect === "big" ? s.text : s.text.replace(/\*/g, ""), { anim: "pop", ...(wide ? { y: 0.2 } : {}), ...fx })] : [], out = { id: uid(), backdrop: "plain", enter: s.move ? s.move : i ? (style.enter === "zoom" && i % 2 ? "zoom" : style.enter === "fade" ? "fade" : "cut") : "cut" };
+    const fx = { big: { role: "mix", size: s.text.length > 30 ? 118 : 146 }, search: { role: "search", size: 50 }, pin: { role: "pin", size: 50, y: 0.42 }, count: { anim: "count" } }[s.effect], layers = s.text ? [words(s.effect === "big" ? s.text : s.text.replace(/\*/g, ""), { anim: "pop", ...(wide ? { y: 0.2 } : {}), ...fx })] : [], out = { id: uid(), backdrop: "plain", enter: s.move ? s.move : i ? (style.enter === "whip" && s.cover === null && s.run && i % 4 === 2 ? "whip" : style.enter === "zoom" && i % 2 ? "zoom" : style.enter === "fade" ? "fade" : "cut") : "cut" };
     if (s.run) {
       const a = s.run[0], z = s.run.at(-1), before = lines.find((l) => l.n === a.n - 1 && l.media === a.media), after = lines.find((l) => l.n === z.n + 1 && l.media === z.media);
       out.media = media.get(a.media); out.start = round(Math.max(0, before?.e ?? 0, a.s - 0.08)); if (out.start > a.s) out.start = a.s;
       const end = Math.min(z.e + 0.14, after ? Math.max(z.e, after.s) : Infinity, out.media.length || Infinity);
       out.dur = round(Math.max(0.5, end - out.start));
-      layers.push({ role: "caption", x: 0.5, y: wide ? 0.84 : 0.68, align: "center", anim: "words", hot: !!style.hot, size: style.cap, clip: a.media, cues: s.run.map((l) => [l.s, l.e, l.text]), text: s.run.map((l) => l.text).join("\n") });
+      layers.push({ role: "caption", x: 0.5, y: wide ? 0.84 : 0.68, align: "center", anim: "words", hot: !!style.hot, size: style.cap, clip: a.media, ...speech(s, out, layers) });
       if (s.cover) { // b-roll carries on from where it last stopped
         const len = s.cover.length || 60, video = s.cover.kind === "video"; let at = from.get(s.cover.id) ?? 0; if (at + out.dur > len) at = 0;
         out.cover = { media: s.cover, start: video ? round(at) : 0 }; from.set(s.cover.id, at + out.dur);

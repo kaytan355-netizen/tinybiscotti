@@ -35,14 +35,14 @@ export function toCues(words) {
     if (lead) { if (cues.length) cues.at(-1)[2] += lead.trim(); raw = raw.slice(lead.length); }
     if (!raw.trim() || /^\s*[[(♪*]/.test(raw)) continue;
     if (c && (s - c[1] > 0.6 || /[.!?。！？]$/.test(c[2]) || (/[,，、;]$/.test(c[2]) && size(c[2]) > 11) || size(c[2] + raw) > 25)) c = null;
-    if (c) { c[1] = e; c[2] += raw; } else cues.push((c = [s, e, raw.trimStart()]));
+    if (c) { c[1] = e; c[2] += raw; if (/^\s/.test(raw)) c[3].push(s); } else cues.push((c = [s, e, raw.trimStart(), [s]]));
   }
-  return cues.map(([s, e, t]) => [+s.toFixed(2), +Math.max(e, s + 0.3).toFixed(2), t.trim()]);
+  return cues.map(([s, e, t, w]) => { t = t.trim(); return [+s.toFixed(2), +Math.max(e, s + 0.3).toFixed(2), t, ...(w.length > 1 && w.length === t.split(/\s+/).length ? [w.map((x) => +x.toFixed(2)).join(" ")] : [])]; }); // the last part is when each word starts
 }
 /** After the words are edited, keeps every unchanged line's time and shares out the time of the changed ones. */
 export function retime(cues, text) {
   const lines = text.split("\n").map((x) => x.trim()).filter(Boolean), n = cues.length;
-  if (lines.length === n) return cues.map(([s, e], i) => [s, e, lines[i]]);
+  if (lines.length === n) return cues.map(([s, e, , ...w], i) => [s, e, lines[i], ...w]);
   let a = 0, z = 0;
   while (a < n && a < lines.length && cues[a][2] === lines[a]) a++;
   while (z < n - a && z < lines.length - a && cues[n - 1 - z][2] === lines[lines.length - 1 - z]) z++;

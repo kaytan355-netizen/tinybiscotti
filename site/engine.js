@@ -1,6 +1,7 @@
 // Draws a project onto a canvas. The preview, the thumbnails and the exported file all use this.
 import { FORMATS, ROLE_SIZE } from "./data.js";
 
+import { MOVES_FX, bandNow, smear } from "./motion.js";
 const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v));
 const ease = (v) => 1 - (1 - clamp(v)) ** 3;
 export const total = (p) => p.scenes.reduce((n, s) => n + s.dur, 0);
@@ -17,7 +18,7 @@ export function layerFont(p, l) {
   const weight = l.font ? 700 : key ? s.headWeight : s.bodyWeight, italic = l.italic ?? (key && s.italic);
   return { px, css: (size) => `${italic ? "italic " : ""}${weight} ${size}px "${family}", "Noto Sans SC", sans-serif` };
 }
-export const loadFonts = (p) => Promise.all(p.scenes.flatMap((s) => s.layers.flatMap((l) => [layerFont(p, l).css(40), ...(l.role === "mix" ? [layerFont(p, { ...l, role: "key" }).css(40)] : [])].map((f) => document.fonts.load(f, l.text || "a").catch(() => {})))));
+export const loadFonts = (p) => Promise.all(p.scenes.flatMap((s) => s.layers.flatMap((l) => [layerFont(p, l).css(40), ...(["typed", "stack"].includes(l.role) ? ['400 40px "Bebas Neue"', '700 40px "Caveat"'] : []), ...(["mix", "title", "fill", "typed", "stack"].includes(l.role) || l.look === "kinetic" ? [layerFont(p, { ...l, role: "key" }).css(40)] : [])].map((f) => document.fonts.load(f, l.text || "a").catch(() => {})))));
 
 // Captions: one line of typing is one caption. With no line breaks, they split every three words.
 export function captionChunks(text) {
@@ -31,8 +32,10 @@ export function captionChunks(text) {
 export const timed = (scene, l) => !!(l.cues && scene.media && l.clip === scene.media.id);
 function spoken(cues, at) { // each line stays up through a short pause, then clears
   let i = cues.length - 1; while (i >= 0 && cues[i][0] > at + 0.02) i--;
-  return i >= 0 && at < Math.min(cues[i][1] + 0.6, cues[i + 1]?.[0] ?? Infinity) ? cues[i][2] : "";
+  return i >= 0 && at < Math.min(cues[i][1] + 0.6, cues[i + 1]?.[0] ?? Infinity) ? cues[i][2].replace(/\*/g, "") : "";
 }
+/** True when a layer only shows for part of its scene, and this is not that part. */
+export const hidden = (l, t) => !!l.until && (t < (l.delay || 0) || t > l.until);
 function wrap(ctx, text, max) {
   const out = [];
   for (const para of text.split("\n")) {
@@ -65,7 +68,7 @@ function backdrop(ctx, W, H, scene, st) {
 }
 
 // How long each way of starting a scene takes, in seconds. slide, push and wipe need the last frame of the scene before.
-export const ENTER = { cut: 0, fade: 0.3, zoom: 0.3, slide: 0.38, push: 0.42, wipe: 1.1, flash: 0.28 };
+export const ENTER = { cut: 0, fade: 0.3, zoom: 0.3, slide: 0.38, push: 0.42, wipe: 1.1, flash: 0.28, whip: 0.42, rush: 0.42 };
 const smooth = (v) => { v = clamp(v); return v * v * (3 - 2 * v); };
 const pill = (ctx, x, y, w, h, r, fill) => { ctx.fillStyle = fill; ctx.beginPath(); ctx.roundRect(x, y, w, h, r); ctx.fill(); };
 /** Counts the first number in some words up to its real value. The last frame always shows it exactly as typed. */
@@ -90,17 +93,17 @@ export function draw(ctx, p, scene, t, media, opt = {}) {
   if (moving && enter === "push") { const e = ease(inT); ctx.drawImage(opt.prev, 0, -H * e, W, H); ctx.translate(0, H * (1 - e)); }
   ctx.beginPath(); ctx.rect(0, 0, W, H); ctx.clip();
   backdrop(ctx, W, H, scene, st);
-  const mw = media && (media.videoWidth || media.naturalWidth), mh = media && (media.videoHeight || media.naturalHeight), top = scene.layout === "top", m = top && st.frame ? W * 0.08 : 0, RX = m, RY = m, RW = W - m * 2, RH = (top ? H * (scene.photoH || 0.52) : H) - m;
+  const mw = media && (media.videoWidth || media.naturalWidth), mh = media && (media.videoHeight || media.naturalHeight), top = scene.layout === "top", m = top && st.frame ? W * 0.08 : 0, band = bandNow(scene, t, opt.still), RX = m, RY = m + H * 0.36 * band, RW = W - m * 2, RH = (top ? H * (scene.photoH || 0.52) : H) - RY;
   let place = null; // brighter or darker, warmer or cooler
   const tone = () => { const wash = (v, up, down) => { if (!v) return; ctx.globalCompositeOperation = "soft-light"; ctx.globalAlpha = Math.abs(v) * 0.6; ctx.fillStyle = v > 0 ? up : down; ctx.fillRect(RX, RY, RW, RH); ctx.globalAlpha = 1; ctx.globalCompositeOperation = "source-over"; }; wash(scene.lightness, "#fff", "#000"); wash(scene.warmth, "#ff9a3c", "#3c8cff"); };
-  const off = (l) => (l.until && l.id !== opt.selected && (t < (l.delay || 0) || t > l.until));
+  const off = (l) => l.id !== opt.selected && (hidden(l, t) || (MOVES_FX[l.role] && !opt.thumb && t < (l.delay || 0))), kinetic = (l) => l.look === "kinetic" && l.anim === "words";
   if (mw) {
     let k = Math.max(RW / mw, RH / mh);
     if (scene.fit === "whole") k = Math.min(RW / mw, RH / mh);
     if (scene.motion === "in") k *= 1 + 0.08 * (t / scene.dur);
     if (scene.motion === "out") k *= 1.08 - 0.08 * (t / scene.dur);
     if (enter === "zoom") k *= 1 + 0.18 * (1 - ease(inT));
-    const px = scene.focusX ?? 0.5, py = scene.focusY ?? 0.5; place = [RX + (RW - mw * k) * px, RY + (RH - mh * k) * py, mw * k, mh * k];
+    const px = scene.focusX ?? 0.5, py = scene.focusY ?? 0.5 - 0.3 * band; place = [RX + (RW - mw * k) * px, RY + (RH - mh * k) * py, mw * k, mh * k];
     for (const z of scene.zooms || []) { const e = Math.min(ease((t - z.at) / 0.35), ease((z.at + z.dur - t) / 0.35)); if (e <= 0) continue; const f = 1 + (z.k - 1) * e, cx = RX + RW * z.x, cy = RY + RH * z.y; place = [cx + (place[0] - cx) * f, cy + (place[1] - cy) * f, place[2] * f, place[3] * f]; }
     ctx.save(); ctx.beginPath(); ctx.rect(RX, RY, RW, RH); ctx.clip(); ctx.drawImage(media, ...place); if (!opt.person) tone();
     if (scene.dim) { ctx.fillStyle = `rgba(15,8,10,${scene.dim})`; ctx.fillRect(RX, RY, RW, RH); }
@@ -114,9 +117,9 @@ export function draw(ctx, p, scene, t, media, opt = {}) {
   const measure = (fit) => {
     const items = [];
     for (const l of scene.layers) {
-      if (FX[l.role] || off(l)) continue; let text = l.text, a = 1, dy = 0, cue = null; const age = opt.still ? 99 : t - (l.delay || 0);
+      if (FX[l.role] || kinetic(l) || off(l)) continue; let text = l.text, a = 1, dy = 0, cue = null; const age = opt.still ? 99 : t - (l.delay || 0);
       if (l.anim === "words" && timed(scene, l)) { const at = (scene.start || 0) + t; text = spoken(l.cues, at); cue = l.cues.findLast((c) => c[0] <= at + 0.02); }
-      else if (l.anim === "words") { const c = captionChunks(text), i = Math.min(c.length - 1, Math.floor((t / scene.dur) * c.length)); text = c[i] || ""; cue = [(i * scene.dur) / c.length, ((i + 1) * scene.dur) / c.length]; }
+      else if (l.anim === "words") { const c = captionChunks(text.replace(/\*/g, "")), i = Math.min(c.length - 1, Math.floor((t / scene.dur) * c.length)); text = c[i] || ""; cue = [(i * scene.dur) / c.length, ((i + 1) * scene.dur) / c.length]; }
       else if (l.anim === "count") { text = countUp(text, age / 1.1); a = ease(age / 0.3); }
       else if (l.anim !== "none" && l.anim !== "pop" && l.role !== "rows" && !opt.still) { const e = ease(age / 0.45); a = e; dy = l.anim === "rise" ? (1 - e) * 46 : 0; }
       if (!text) continue; if (l.until && !opt.still) a *= clamp((l.until - t) / 0.2);
@@ -159,12 +162,20 @@ export function draw(ctx, p, scene, t, media, opt = {}) {
     if (sub) { ctx.textAlign = l.align || "center"; ctx.font = `600 ${sub}px "Noto Sans SC", "Inter", sans-serif`; ctx.fillText(l.second, x, top + lines.length * lh + sub * 0.75); }
     if (l.tag && l.align !== "center") ctx.translate(-size * 0.55, 0); plain(); ctx.globalAlpha = 1; boxes.push({ id: l.id, mid: mid / H, x: left - 24, y: top - 16, w: tw + 48, h: h + 32 });
   };
-  const drawFx = (l) => { if (off(l)) return; const age = opt.still ? 99 : t - (l.delay || 0); if (age < 0) return; ctx.save(); const b = FX[l.role]({ ctx, W, H, u, p, st, l, age, t, dur: scene.dur, still: opt.still, ink: ink(l), shadow, plain, pic: (i) => opt.pic?.(l, i) }); ctx.restore(); if (b) boxes.push({ id: l.id, mid: l.y, x: b[0] - 16, y: b[1] - 16, w: b[2] + 32, h: b[3] + 32 }); };
-  const one = (l) => { if (FX[l.role]) return drawFx(l); const it = items.find((x) => x.l === l); if (it) drawWords(it); };
-  const person = opt.person && place; for (const l of scene.layers) if (l.behind && person) one(l);
+  const person = opt.person && place;
+  const drawFx = (l) => { if (off(l)) return; let cue = null, end = 0; const now = (timed(scene, l) ? scene.start || 0 : 0) + t;
+    if (kinetic(l)) { if (timed(scene, l)) { const i = l.cues.findLastIndex((c) => c[0] <= now + 0.06); end = i < 0 ? 0 : Math.min(l.cues[i][1] + 0.5, l.cues[i + 1]?.[0] ?? Infinity); cue = now < end ? l.cues[i] : null; } else { const c = captionChunks(l.text), each = scene.dur / c.length, i = Math.min(c.length - 1, Math.floor(t / each)); cue = [i * each, i * each + each * 0.8, c[i] || ""]; end = (i + 1) * each; } if (!cue) return; }
+    const age = opt.still ? 99 : t - (l.delay || 0); if (age < 0) return; ctx.save(); const b = (kinetic(l) ? FX.kinetic : FX[l.role])({ ctx, W, H, u, p, st, l, age, t, cue, now, end, scene, media, card: cover, count: countUp, head: l.clear && l.behind && person ? place[1] + (opt.person.head ?? 1) * place[3] : null, left: l.until ? l.until - t : 9, dur: scene.dur, still: opt.still, ink: ink(l), shadow, plain, pic: (i) => opt.pic?.(l, i) }); ctx.restore(); if (b) boxes.push({ id: l.id, mid: l.y, x: b[0] - 16, y: b[1] - 16, w: b[2] + 32, h: b[3] + 32 }); };
+  const one = (l) => { if (FX[l.role] || kinetic(l)) return drawFx(l); const it = items.find((x) => x.l === l); if (it) drawWords(it); };
+  for (const l of scene.layers) if (l.behind && person) one(l);
   if (person) { ctx.save(); ctx.beginPath(); ctx.rect(RX, RY, RW, RH); ctx.clip(); ctx.drawImage(opt.person, ...place); tone(); ctx.restore(); }
   for (const l of scene.layers) if (!(l.behind && person)) one(l);
   if (enter === "fade" && inT < 1) { ctx.fillStyle = `rgba(0,0,0,${1 - ease(inT)})`; ctx.fillRect(0, 0, W, H); }
+  if (moving && (enter === "whip" || enter === "rush")) { // the old picture blurs away, then the new one lands
+    const first = inT < 0.45, k = first ? inT / 0.45 : 1 - ease((inT - 0.45) / 0.55); let img = opt.prev; if (!first) { img = still.canvas; still.canvas.width = W; still.canvas.height = H; still.drawImage(ctx.canvas, 0, 0); }
+    ctx.shadowColor = "transparent"; if (enter === "whip") { const go = (first ? -1 : 1) * k * W * 0.35; smear(ctx, () => { ctx.drawImage(img, go, 0, W, H); ctx.drawImage(img, go + (go < 0 ? W : -W), 0, W, H); }, k * W * 0.6, 0, 10); }
+    else for (let i = 0; i < 9; i++) { const z = 1 + k * (0.12 + i * 0.05); ctx.globalAlpha = 1 / (i + 1); ctx.drawImage(img, (W - W * z) / 2, (H - H * z) / 2, W * z, H * z); } ctx.globalAlpha = 1;
+  }
   if (enter === "flash" && inT < 1) { ctx.fillStyle = `rgba(255,255,255,${0.75 * (1 - ease(inT))})`; ctx.fillRect(0, 0, W, H); }
   if (moving && enter === "wipe") { const x = W * smooth(inT); ctx.save(); ctx.beginPath(); ctx.rect(x, 0, W - x, H); ctx.clip(); ctx.drawImage(opt.prev, 0, 0, W, H); ctx.restore(); ctx.fillStyle = "#fff"; ctx.fillRect(x - 5, 0, 10, H); }
   if (opt.guide && FORMATS[p.format].safe) {
@@ -182,7 +193,8 @@ const cover = (ctx, el, x, y, w, h, r) => { // a photo that fills a rounded card
   if (a) { const k = Math.max(w / a, h / b); ctx.drawImage(el, x + (w - a * k) / 2, y + (h - b * k) / 2, a * k, b * k); } ctx.restore();
 };
 /** Moving effects. Each draws itself and returns the box it takes up: [x, y, width, height]. */
-const FX = {
+let stillSheet; const still = { get canvas() { return (stillSheet ??= document.createElement("canvas")); }, drawImage: (...a) => still.canvas.getContext("2d").drawImage(...a) };
+const FX = { ...MOVES_FX,
   mix({ ctx, W, H, p, st, l, age, still, ink, shadow, plain }) { // big and small words set tightly together
     let base = l.size || ROLE_SIZE.mix; const body = l.font || st.body, head = l.font || st.head, font = (b) => (b ? `${st.italic ? "italic " : ""}${st.headWeight} ${base * 1.25}px "${head}", "Noto Sans SC", sans-serif` : `${st.bodyWeight} ${base * 0.58}px "${body}", "Noto Sans SC", sans-serif`), rows = []; let row = null;
     for (const x of mixWords(l.text)) { ctx.font = font(x.big); base *= Math.min(1, (W * 0.88) / ctx.measureText(x.w).width); }
@@ -222,5 +234,5 @@ const FX = {
 export function thumb(canvas, p, scene, media, width = 270, pic = null) {
   const f = FORMATS[p.format]; canvas.width = width; canvas.height = Math.round((width * f.h) / f.w);
   const c = canvas.getContext("2d"); c.scale(width / f.w, width / f.w);
-  draw(c, p, scene, Math.min(1.2, scene.dur / 2), media, { still: true, pic });
+  draw(c, p, scene, Math.min(1.2, scene.dur / 2), media, { still: true, thumb: true, pic });
 }

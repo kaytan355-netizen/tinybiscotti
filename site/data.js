@@ -19,6 +19,8 @@ export const STYLES = [
   st("bold", "Bold", "Archivo Black", 400, false, "Montserrat", 700, "#ffffff", "#ffe14d", "#e4572e", "#8c1f28"),
   st("poster", "Poster", "Bebas Neue", 400, false, "Montserrat", 600, "#ffffff", "#9ef0d0", "#2f6f73", "#12343b"),
   st("handmade", "Handmade", "Caveat", 700, false, "Poppins", 500, "#fffdf6", "#ffe08a", "#7c9a72", "#3f5a42"),
+  { ...st("roombyroom", "Room by room", "Inter", 800, false, "Poppins", 500, "#ffffff", "#f7e36a", "#8a6f5c", "#3a2d28"), accent2: "#a5f3dc", accent3: "#f3bdec" },
+  { ...st("showtime", "Showtime", "Montserrat", 800, false, "Inter", 700, "#ffffff", "#ffd23f", "#2f5d62", "#152c33"), accent2: "#7ff0dc" },
   st("label", "Label", "Montserrat", 800, false, "Montserrat", 600, "#2a1218", "#d61f5c", "#f3c8bd", "#d98f87", true),
 ];
 
@@ -36,6 +38,10 @@ export const TEMPLATES = [
     ...["living room", "kitchen", "bedroom", "the view"].map((t, i) => S(3, ["window", "sun", "arch", "window"][i], [T("small", t, 0.7, { size: 84 })])), END] },
   { id: "advice", name: "Agent advice", format: "reel", style: "bold", scenes: [
     S(3, "sun", [T("key", "Before you sell, check this", 0.34, { size: 116 })]), S(10, "window", [T("caption", "type what you say\none line at a time", 0.68)]), END] },
+  { id: "rooms", name: "Room by room", format: "reel", style: "roombyroom", scenes: [
+    S(5, "window", [T("stack", "this is\n*what you get*\nnear the park", 0.24, { behind: true, stack: false }), T("caption", "come *inside*", 0.68, { look: "kinetic", quiet: true })]), S(5, "arch", [T("typed", "living area", 0.4, { stack: false, x: 0.34, arrow: true, tx: 0.62, ty: 0.6 }), T("caption", "it opens to\nthe *balcony*", 0.72, { look: "kinetic", quiet: true })]), S(5, "sun", [T("stack", "the asking price is\n*[?]*", 0.24, { behind: true, stack: false })]), END] },
+  { id: "presenter", name: "Presenter tour", format: "reel", style: "showtime", scenes: [
+    S(5, "arch", [T("title", "Your street", 0.2, { behind: true, stack: false }), T("caption", "come and see\nthis *corner home*", 0.68, { look: "kinetic" })]), { ...S(5, "window", [T("fill", "6 rooms", 0.22, { behind: true, stack: false, pics: [] }), T("caption", "say it out loud\nand it *lands here*", 0.68, { look: "kinetic" })]), enter: "whip" }, { ...S(5, "sun", [T("sketch", "", 0.5, { what: "dining", stack: false, behind: true }), T("caption", "imagine *dinner* outside", 0.74, { look: "kinetic" })]), enter: "rush" }, END] },
   { id: "opinion", name: "One opinion", format: "reel", style: "editorial", scenes: [
     S(4, "window", [T("small", "your area, this year", 0.2, { size: 52 }), T("mix", "say the *one thing* you think", 0.33, { behind: true })]), { ...S(8, "arch", [T("caption", "type what you say\none line at a time", 0.68, { hot: true })]), enter: "fade" }, END] },
   { id: "area", name: "One area, one question", format: "reel", style: "bold", scenes: [
@@ -82,4 +88,4 @@ export const TEMPLATES = [
     S(5, "window", [T("small", "in this video", 0.38), T("key", "Your title", 0.52)]),
     S(10, "plain", [T("caption", "type what you say here\none line at a time", 0.84)])] },
 ];
-export const ROLE_SIZE = { small: 76, key: 176, caption: 84, mix: 150, search: 50, pin: 50, spot: 34, rows: 46 };
+export const ROLE_SIZE = { small: 76, key: 176, caption: 84, mix: 150, search: 50, pin: 50, spot: 34, rows: 46, title: 210, typed: 92, stack: 62, fill: 430, band: 60, float: 60, sketch: 60 };

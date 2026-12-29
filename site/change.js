@@ -4,10 +4,11 @@ import { FORMATS, STYLES, FONTS, ROLE_SIZE } from "./data.js";
 import { draw, total, loadFonts } from "./engine.js";
 import { loadMedia } from "./player.js";
 import { assistant } from "./assist.js";
+import { momentLayers, starCues, findSaid, SHOWS } from "./motion.js";
 import { linesOf, clipsOf, strayNumbers } from "./plan.js";
 export const ELEVATE = "Elevate this finished video. Keep its message, its sound and its order. Give it a stronger first 3 seconds, a few well-timed titles and moves where they help, and cut only what is clearly dead time.";
 const r2 = (n) => +n.toFixed(2), num = (v, a, b, d) => (v !== null && v !== "" && Number.isFinite(+v) ? Math.min(b, Math.max(a, +v)) : d), str = (v, n) => String(v ?? "").replace(/[^\S\n]+/g, " ").trim().slice(0, n), hex = (v) => (/^#[0-9a-f]{6}$/i.test(v) ? v : null);
-const PLACE = { top: 0.22, middle: 0.45, bottom: 0.68 }, SIZE = { small: 0.72, normal: 1, large: 1.3 }, MOVES = ["cut", "fade", "zoom", "slide", "push", "flash", "wipe"], KINDS = { big: "key", small: "small", mix: "mix", search: "search", pin: "pin", count: "key" };
+const PLACE = { top: 0.22, middle: 0.45, bottom: 0.68 }, SIZE = { small: 0.72, normal: 1, large: 1.3 }, MOVES = ["cut", "fade", "zoom", "slide", "push", "flash", "wipe", "whip", "rush"], KINDS = { big: "key", small: "small", mix: "mix", search: "search", pin: "pin", count: "key" };
 const secs = (n) => `${(+n).toFixed(1)}s`;
 
 /** Cuts a scene in two at `t` seconds in. Words, zooms and b-roll carry on where they were. */
@@ -38,7 +39,7 @@ export async function gatherLook(p, onStep, signal) {
     const c = document.createElement("canvas"); c.width = Math.round(w * k); c.height = Math.round(h * k); const g = c.getContext("2d"); g.scale(k, k); draw(g, p, x.s, Math.max(0.01, t - x.a), el); const b = await new Promise((ok) => c.toBlob(ok, "image/jpeg", 0.8)); if (b) { images.push(b); times.push(t); }
   }
   for (const el of els.values()) if (el?.play) { el.removeAttribute("src"); el.load(); }
-  return { images, times, facts: p.facts || "", lines: spokenAt(p), outline: outline(p), length: len, clips: clipsOf(p) };
+  return { images, times, facts: p.facts || "", lines: spokenAt(p), outline: outline(p), length: len, clips: clipsOf(p), pictures: clipsOf(p).filter((c) => c.media.kind === "image") };
 }
 
 /** Applies Claude's steps to a copy. Returns { project, done, problems }. */
@@ -46,7 +47,7 @@ export function applyChanges(raw, p, { uid, ask = "", brand = null, endCard = nu
   const q = JSON.parse(JSON.stringify(p)), done = [], problems = [], len = total(p), items = itemsOf(q), said = spokenAt(p), source = [ask, p.facts, linesOf(p).map((l) => l.text).join(" "), ...items.map((x) => x.l.text)].join(" ");
   q.scenes.forEach((s, i) => (s._o = i + 1)); const list = (Array.isArray(raw?.changes) ? raw.changes : []).filter((c) => c && typeof c === "object").slice(0, 40), of = (k) => list.filter((c) => c.do === k);
   const find = (t) => spans(q).find((x) => t >= x.a - 0.001 && t < x.z - 0.001) || spans(q).at(-1), check = (t) => { const odd = strayNumbers(t, source); if (odd.length) problems.push(`Check "${odd.join(", ")}". It isn't in your video, your facts or your request.`); };
-  const known = new Set(["text", "edit", "fix", "zoom", "move", "cut", "scene", "look", "music", "endcard", "order"]); for (const c of list) if (!known.has(c.do)) problems.push("One step wasn't something the studio can do, so it was skipped.");
+  const known = new Set(["text", "edit", "fix", "zoom", "move", "cut", "scene", "look", "words", "moment", "music", "endcard", "order"]); for (const c of list) if (!known.has(c.do)) problems.push("One step wasn't something the studio can do, so it was skipped.");
   for (const c of of("look")) {
     const s = STYLES.find((x) => x.id === c.style); if (s) q.style = { ...s }; else if (c.style === "brand" && brand?.style) q.style = JSON.parse(JSON.stringify(brand.style)); if (FONTS.includes(c.font)) q.style.head = c.font; if (hex(c.color)) q.style.text = c.color; if (hex(c.accent)) q.style.accent = c.accent; done.push("Changed the look");
   }
@@ -60,7 +61,16 @@ export function applyChanges(raw, p, { uid, ask = "", brand = null, endCard = nu
   }
   for (const c of of("fix")) { // a misheard word in the captions
     const from = str(c.from, 60), to = str(c.to, 60); if (!from || !to) continue; const re = new RegExp(`(?<![\\p{L}\\p{N}])${from.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![\\p{L}\\p{N}])`, "giu"); let hit = 0;
-    const swap = (t) => t.replace(re, () => (hit++, to)); for (const s of q.scenes) for (const l of s.layers) if (l.anim === "words") { if (l.cues) l.cues = l.cues.map(([a, b, t]) => [a, b, swap(t)]); l.text = l.cues ? l.cues.map((k) => k[2]).join("\n") : swap(l.text); } if (hit) { for (const l of q.script?.lines || []) l.text = l.text.replace(re, () => to); check(to); done.push(`Captions: "${from}" is now "${to}"`); } else problems.push(`"${from}" isn't in your captions.`);
+    const swap = (t) => t.replace(re, () => (hit++, to)); for (const s of q.scenes) for (const l of s.layers) if (l.anim === "words") { if (l.cues) l.cues = l.cues.map(([a, b, t, ...w]) => [a, b, swap(t), ...w]); l.text = l.cues ? l.cues.map((k) => k[2]).join("\n") : swap(l.text); } if (hit) { for (const l of q.script?.lines || []) l.text = l.text.replace(re, () => to); check(to); done.push(`Captions: "${from}" is now "${to}"`); } else problems.push(`"${from}" isn't in your captions.`);
+  }
+  const caps = q.scenes.flatMap((s) => s.layers.filter((l) => l.anim === "words").map((l) => ({ s, l })));
+  for (const c of of("words")) {
+    if (!caps.length) { problems.push("There are no captions to change yet. Use Read what I say first."); continue; } const strong = (Array.isArray(c.strong) ? c.strong : []).filter((x) => typeof x === "string").slice(0, 60);
+    for (const { l } of caps) { if (c.moving === false) { delete l.look; delete l.skip; } else { l.look = "kinetic"; l.hot = false; } if (strong.length && l.cues) { l.cues = starCues(l.cues, strong); l.text = l.cues.map((k) => k[2]).join("\n"); } } done.push(c.moving === false ? "Captions are plain again" : "Captions now move with your voice");
+  }
+  for (const c of of("moment")) {
+    if (!SHOWS.includes(c.show) || typeof c.say !== "string") continue; const x = caps.find(({ s, l }) => { const h = l.cues && findSaid(l.cues, c.say); return h && h.at >= (s.start || 0) - 0.05 && h.at < (s.start || 0) + s.dur - 0.3; }); if (!x) { problems.push(`"${str(c.say, 40)}" isn't something you say, so nothing was shown for it.`); continue; }
+    check([c.text, ...(Array.isArray(c.lines) ? c.lines : []).map((l) => l?.text)].filter((v) => typeof v === "string").join(" ")); const m = momentLayers([c], x.l.cues, { start: x.s.start || 0, dur: x.s.dur, clips: clipsOf(p), uid }); problems.push(...m.problems); if (!m.layers.length) continue; const n = m.layers[0]; for (const o of x.s.layers) if (n.y < 0.3 && o.y < 0.3 && o.anim !== "words" && (o.until ?? x.s.dur) > n.delay && (o.delay || 0) < n.delay) o.until = n.delay; x.s.layers.push(n); if (m.skip.length && x.l.look === "kinetic") (x.l.skip ??= []).push(...m.skip); done.push(`${{ title: "Big title", number: "Picture number", sketch: "Drawing", photo: "Photo across the top", object: "Picture", label: "Typed label", stack: "Stacked lines" }[c.show]} on "${str(c.say, 40)}"`);
   }
   for (const c of of("scene")) {
     const s = q.scenes[c.scene - 1]; if (!s) { problems.push("One step was about a scene that isn't there, so it was skipped."); continue; } const was = JSON.stringify(s);
@@ -74,7 +84,7 @@ export function applyChanges(raw, p, { uid, ask = "", brand = null, endCard = nu
   }
   for (const c of of("zoom")) { const at = num(c.at, 0, len - 0.4, null), x = at === null ? null : find(at); if (!x?.s.media) continue; const d = r2(at - x.a); (x.s.zooms ??= []).push({ at: d, dur: r2(Math.min(num(c.seconds, 0.6, 12, 2), x.s.dur - d)), k: c.amount === "strong" ? 1.35 : 1.16, x: num(c.x, 0, 1, 0.5), y: num(c.y, 0, 1, 0.45) }); done.push(`${secs(at)}: ${c.amount === "strong" ? "strong" : "gentle"} zoom`); }
   const split = (t) => { const x = find(t), d = t - x.a; if (d < 0.25) return q.scenes.indexOf(x.s); if (x.z - t < 0.25) return Math.min(q.scenes.length - 1, q.scenes.indexOf(x.s) + 1); const i = q.scenes.indexOf(x.s); q.scenes.splice(i, 1, ...cutScene(x.s, d, uid)); return i + 1; };
-  for (const c of of("move")) { const at = num(c.at, 0, len - 0.3, null); if (at === null || !MOVES.includes(c.type)) continue; q.scenes[split(at)].enter = c.type; done.push(`${secs(at)}: ${{ cut: "straight cut", fade: "fade", zoom: "quick zoom", slide: "slide", push: "push up", flash: "flash", wipe: "wipe" }[c.type]}`); }
+  for (const c of of("move")) { const at = num(c.at, 0, len - 0.3, null); if (at === null || !MOVES.includes(c.type)) continue; q.scenes[split(at)].enter = c.type; done.push(`${secs(at)}: ${{ cut: "straight cut", fade: "fade", zoom: "quick zoom", slide: "slide", push: "push up", flash: "flash", wipe: "wipe", whip: "whip blur", rush: "rush blur" }[c.type]}`); }
   const gone = []; for (const c of of("cut")) { // never through the middle of a sentence
     let a = num(c.from, 0, len, null), z = num(c.to, 0, len, null); if (a === null || z === null) continue; const wasA = a, wasZ = z; for (const l of said) { if (a > l.a + 0.05 && a < l.z - 0.05) a = l.z; } for (const l of [...said].reverse()) if (z > l.a + 0.05 && z < l.z - 0.05) z = l.a;
     if (z - a < 0.25) { problems.push(`${secs(wasA)} to ${secs(wasZ)} is in the middle of something you say, so it was kept.`); continue; } gone.push([a, z]);

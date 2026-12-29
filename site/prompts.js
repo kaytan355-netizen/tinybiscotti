@@ -1,5 +1,6 @@
 // What Claude is asked. Change one prompt at a time, raise its version, and run `npm test`.
-export const VERSIONS = { hooks: "hooks-v2", plan: "plan-v2", repurpose: "repurpose-v2", slides: "slides-v1", posts: "posts-v1", parts: "parts-v1", change: "change-v1" };
+import { SKETCH } from "./motion.js";
+export const VERSIONS = { hooks: "hooks-v2", plan: "plan-v3", repurpose: "repurpose-v2", slides: "slides-v1", posts: "posts-v1", parts: "parts-v1", change: "change-v2" };
 const RULES = `Rules that always apply:
 - You are working for a property agent. A wrong claim in an advert can get them into trouble.
 - Use only facts found in <said> or <facts>. Never invent or round numbers, prices, sizes, distances, awards, scarcity or results.
@@ -21,8 +22,20 @@ const SCENES = `Each scene is one of:
 - A silent shot: {"clip":"C2","start":0,"seconds":3,"text":"Corner unit, facing the park"}.
 "text" is optional on-screen text, 8 words or fewer. Leave it "" when the captions already say it.
 "effect" is optional and sets how that text moves: "big" mixes large and small words (put *stars* round the word to make large), "search" types it into a search bar, "pin" drops a map pin with it (only for a place that was named), "count" counts up to a number in it (only a number that was given). Use at most three in a video, never the same one twice running.
-"move" is optional and sets how the scene starts: "cut", "fade", "zoom", "slide", "push", "flash" or "wipe". Mostly cut. Use "wipe" only between a before and an after.
+"move" is optional and sets how the scene starts: "cut", "fade", "zoom", "slide", "push", "flash", "whip" (a fast sideways blur), "rush" (a fast blur forwards) or "wipe". Mostly cut. Use "wipe" only between a before and an after.
 Drop filler, repeats and false starts. Never join lines so that the meaning changes. Never put a cover over a line that asks the viewer to look at what is on screen.`;
+
+const MOMENTS = `This style adds two things to speech scenes:
+- "strong": up to 4 short phrases, copied exactly from the lines, to stress. They turn bigger and change colour. Pick what matters to a buyer: a place, a number, a feature. Not filler words.
+- "moments": things that appear the instant the presenter says the words. "say" must be copied exactly from the lines in that scene.
+  {"say":"Maple Gardens","show":"title"}: a place name, huge, behind the presenter. Only the name of the home, street or area.
+  {"say":"6 cars","show":"number","clip":null}: a giant number with a picture inside it. "say" starts with the number. "clip" can be a photo to fill it.
+  {"say":"6 cars","show":"sketch","what":"car"}: a white line drawing of a possible use. "what" is one of: ${Object.keys(SKETCH).join(", ")}. Only for something the presenter says could be there, never to suggest it is included.
+  {"say":"the mall","show":"photo","clip":"C4"}: a photo across the top while the presenter talks below, for a nearby place. "clip" must be an image that really shows that place.
+  {"say":"a new sofa","show":"object","clip":"C6"}: a cut-out picture beside the presenter.
+  {"say":"the kitchen","show":"label","text":"","place":"left","arrow":[0.6,0.5]}: the name types itself on next to the thing. "place" is left, right, top or middle: pick an empty part of the picture, never over a face. "arrow" is the point to aim at, as [across, down] from 0 to 1, only when the clip's image shows exactly where the thing is. Otherwise null. Leave "text" empty to use the spoken words.
+  {"say":"this is","show":"stack","lines":[{"text":"this is","look":"small"},{"text":"WHAT YOU GET","look":"big"},{"text":"beautiful","look":"script"}]}: two to four short lines of mixed lettering above the presenter, for the opening or a reveal. Capitals make a big line tall and narrow. Numbers and prices only from the facts or the lines.
+Aim for a moment every 4 to 6 seconds. Use "title" once or twice in the whole video. If a named place has no photo, say so in "notes" so the agent can take one.`;
 
 export const hooksPrompt = (m) => `Write 5 opening hooks for a short property video. The hook is the on-screen text in the first 3 seconds that makes someone stop scrolling.
 
@@ -53,7 +66,7 @@ ${m.hook ? `The video already opens with this hook, so start straight after it a
 An end card with the agent's details is added after your last scene, so don't write one.
 
 ${SCENES}
-
+${m.style.kinetic ? MOMENTS + "\n" : ""}
 Reply with only JSON: {"scenes":[],"notes":["anything the agent should check or film again"]}`;
 
 export const repurposePrompt = (m) => `Turn this one property shoot into three posts. Each must make sense by itself, and each must open differently.
@@ -167,8 +180,10 @@ Steps you can use. All times are seconds in the video as it is now, even after a
 - {"do":"text","at":0,"seconds":3,"kind":"big","text":"","place":"top","size":"normal"}: adds words. "kind": "big", "small", "mix" (big and small words, *stars* round the big ones), "search" (types into a search bar), "pin" (map pin, only for a place that was named), "count" (counts up to a given number). "place": "top", "middle", "bottom". "size": "small", "normal", "large". Optional "color":"#ffffff". Optional "behind":true puts it behind a person who is clearly in the picture.
 - {"do":"edit","item":"T1"} plus any of "text", "size", "color", "place", "at", "seconds", "behind", "remove":true. For captions, "light":true lights up each word as it is said.
 - {"do":"fix","from":"","to":""}: corrects a misheard word in the captions.
+- {"do":"words","moving":true,"strong":["3 bedrooms"]}: captions that arrive word by word with the voice, with chosen phrases bigger and in another colour. Copy the phrases exactly from what was said. "moving":false goes back to plain captions.
+- {"do":"moment","say":"6 cars","show":"number"}: something that appears the instant those words are said, copied exactly from what was said. "show" is "title" (a place name, huge, behind the presenter), "number" (a giant number with a picture in it), "sketch" with "what" (${Object.keys(SKETCH).join(", ")}: a line drawing of a possible use), "photo" with "clip" (a nearby place across the top) "object" with "clip" (a cut-out beside the presenter), "label" with "place" (left, right, top, middle) and "arrow" ([across, down] from 0 to 1, or null: a name typed on beside the thing), or "stack" with "lines" ([{"text":"this is","look":"small"},{"text":"WHAT YOU GET","look":"big"}], also "script").${m.pictures.length ? ` Pictures you can use: ${m.pictures.map((c) => `${c.id} "${clean(c.media.name)}"`).join(", ")}.` : " There are no pictures to use, so ask for them in \"cannot\" if one would help."}
 - {"do":"zoom","at":0,"seconds":2,"amount":"soft","x":0.5,"y":0.4}: pushes in on a point. "amount" is "soft" or "strong". x and y run from 0 to 1.
-- {"do":"move","at":4,"type":"flash"}: a transition at that moment: "cut", "fade", "zoom", "slide", "push", "flash" or "wipe". Only where the picture really changes.
+- {"do":"move","at":4,"type":"flash"}: a transition at that moment: "cut", "fade", "zoom", "slide", "push", "flash", "whip", "rush" or "wipe". Only where the picture really changes.
 - {"do":"cut","from":2,"to":3}: takes that time out. Never inside a sentence, and never so that the meaning changes.
 - {"do":"scene","scene":1} plus any of "dim" 0-0.7, "volume" 0-1, "motion" "none", "in" or "out", "fit" "fill" or "whole", "light" -1 to 1, "warm" -1 to 1, "remove":true. Keep "light" and "warm" within 0.4, so the home still looks true to life.
 - {"do":"order","scene":3,"before":1}: moves a scene. "before":null puts it last.
