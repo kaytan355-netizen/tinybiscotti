@@ -1,11 +1,6 @@
 // Openers: the first thing an agent says to camera, for the three kinds of video they make. ___ is a blank for them to fill.
-const shot = (dur, ...words) => ({ dur, words });
-/** Each kind of video, and the scenes a new one starts with. */
-export const KINDS = {
-  home: { name: "A home", scenes: [shot(4, "the best room"), shot(4, "the detail people miss"), shot(4, "come and see it")] },
-  teach: { name: "Teach something", scenes: [shot(5, "what most people do"), shot(6, "do this instead"), shot(3, "save this for later")] },
-  day: { name: "A day in my life", scenes: [shot(3, "first stop"), shot(3, "on the road"), shot(4, "at the viewing"), shot(4, "the part nobody sees"), shot(4, "what today taught me")] },
-};
+/** The kinds of video. The filming plans for each are in guides.js. */
+export const KINDS = { home: { name: "A home" }, teach: { name: "Teach something" }, day: { name: "A day in my life" } };
 /** The kinds of opener. `type` is how results are compared later. */
 export const FAMILIES = {
   feeling: { name: "Honest feeling", type: "feeling", tip: "Say it quietly and look into the camera." }, suspense: { name: "Suspense", type: "suspense", tip: "Stop there. Let the next shot answer it." }, take: { name: "Hot take", type: "opinion", tip: "Say it straight, then give your reason." },
@@ -39,6 +34,3 @@ export const OPENERS = {
 };
 /** One line from each family. `turn` moves on to the next set. */
 export const openersFor = (kind, turn = 0) => Object.entries(OPENERS[kind] || OPENERS.home).map(([family, list]) => ({ family, line: list[turn % list.length], ...FAMILIES[family] }));
-/** The scenes of a new video that starts with this line. */
-export const openerScenes = (kind, line) => [{ dur: 3, backdrop: "window", layers: [{ role: "key", text: line, x: 0.5, y: 0.32, align: "center", anim: "none", size: line.length > 36 ? 108 : 132 }] },
-  ...KINDS[kind].scenes.map(({ dur, words }, i) => ({ dur, backdrop: ["arch", "sun", "window"][i % 3], layers: [{ role: "small", text: words[0], x: 0.5, y: 0.7, align: "center", anim: "rise", size: 84 }] }))];

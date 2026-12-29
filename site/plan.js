@@ -21,7 +21,7 @@ export const editStyle = (id) => EDITS.find((e) => e.id === id) || EDITS.find((e
 
 const pics = (m) => m && (m.kind === "video" || m.kind === "image");
 /** Every use of a clip or photo in a project, repeats included. */
-export const mediaIn = (p) => [...(p.script?.media || []), ...[...p.scenes, ...(p.versions || []).flatMap((v) => v.scenes)].flatMap((s) => [s.media, s.cover?.media, ...s.layers.flatMap((l) => l.pics || [])])].filter(Boolean);
+export const mediaIn = (p) => [...(p.script?.media || []), ...Object.values(p.guide?.clips || {}), ...(p.guide?.extra || []), ...[...p.scenes, ...(p.versions || []).flatMap((v) => v.scenes)].flatMap((s) => [s.media, s.cover?.media, ...s.layers.flatMap((l) => l.pics || [])])].filter(Boolean);
 /** Every clip in a project, including ones an earlier plan left out. */
 export function clipsOf(p) {
   const all = new Map(); for (const m of mediaIn(p)) if (pics(m)) all.set(m.id, m);
@@ -157,10 +157,12 @@ const SMALLS = /^(?:(?:and|but|so|or|we|i|you|it|it's|a|an|the|to|of|is|are|for|
 // What a room shot is usually about. In a style where the words are the show, each shot stresses at least one of these.
 const FEATURE = /\b(?:(?:walk(?:ing)?[- ]?in |walking |dark wooden |full height |queen size |king size |double )?(?:wardrobe|mirror|bed)(?: space)?|jewell?ery|island|vanity|hair ?dryer|storage|projector|balcony|desk|monitor|curtains?|lights?|kitchen|living room|dining (?:room|area)|study|bath ?room|toilet|shower|bath ?tub|garden|pool|patio|terrace|yard|garage|gym|lift|drawers|shelves|view)\b/i;
 /** A plain edit made without tinybiscotti: whole sentences that sell, in the order they were said, up to the length asked for. Used when it can't be reached, so nobody is left with only captions. */
-export function simplePlan(lines, target = 30) {
+export function simplePlan(lines, target = 30, clips = []) {
   const parts = []; for (const l of lines) { const p = parts.at(-1), was = p?.at(-1); if (!p || was.media !== l.media || /[.!?。！？]["')]*$/.test(was.text) || l.jump || l.s - was.e > 1.2 || l.e - p[0].s > 8 || (/^(?:And|But|So|We|It|It's|Here|There|For|This|These)\b/.test(l.text) && !SMALLS.test(was.text))) parts.push([l]); else p.push(l); }
   while (parts.some((p, i) => p.length > 1 && SMALLS.test(p.at(-1).text) && p.pop())); // never end on "and we"
   const long = (p) => p.reduce((n, l) => n + l.e - l.s, 0), list = parts.map((p, i) => ({ p, i, v: sellingWords(p.map((l) => [l.s, l.e, l.text])).reduce((n, h) => n + 1 + h.level, 0) / Math.max(1.5, long(p)) + (i ? 0 : 9) + (p.length > 1 ? 0.3 : 0) - (long(p) < 1.2 || SMALLS.test(p[0].text) && p.length < 2 ? 4 : 0) })), keep = []; let n = 0;
   for (const x of [...list].sort((a, b) => b.v - a.v || a.i - b.i)) { if (n >= target * 0.9) break; if (n + long(x.p) > target * 1.15) continue; keep.push(x); n += long(x.p); }
-  return { scenes: keep.sort((a, b) => a.i - b.i).map((x) => ({ lines: x.p.map((l) => l.n) })), notes: [] };
+  const scenes = keep.sort((a, b) => a.i - b.i).map((x) => ({ lines: x.p.map((l) => l.n), p: x.p })), at = (id) => clips.findIndex((c) => c.media.id === id);
+  clips.forEach((c, i) => { if (lines.some((l) => l.media === c.media.id)) return; const s = scenes.filter((x) => !x.cutaways && long(x.p) >= 2.4 && (scenes.length < 2 || x !== scenes[0])).sort((a, b) => Math.abs(at(a.p[0].media) - i) - Math.abs(at(b.p[0].media) - i))[0]; if (!s) return; const words = s.p.flatMap((l) => l.text.split(/\s+/)), k = Math.max(1, Math.floor(words.length / 2)); s.cutaways = [{ say: words.slice(k, k + 3).join(" "), clip: c.id, seconds: 2 }]; }); // a silent shot plays under the talking nearest to where it was filmed
+  return { scenes: scenes.map(({ p, ...x }) => x), notes: [] };
 }

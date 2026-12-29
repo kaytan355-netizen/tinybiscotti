@@ -7,9 +7,9 @@ import { viewHooks, HOOK_TYPES } from "./hooks.js";
 import { viewResults } from "./results.js";
 import { simplePlan, EDITS, editStyle, clipsOf, linesOf, checkPlan, buildScenes, hookScene, endCard, missingDetails, strayNumbers, mediaIn } from "./plan.js";
 import { hooksPrompt, planPrompt, repurposePrompt, partsPrompt, changePrompt, VERSIONS } from "./prompts.js";
-import { gather, claude, why, frame } from "./assist.js"; import { FEELS, readBrief, atPace } from "./brief.js"; import { SHELVES, FIRST, versionsFor, trioFor } from "./templates.js"; import { lookAtPeople, framePeople, steadyCaptions } from "./faces.js"; import { followPoints } from "./follow.js"; import { followVoice, moveToWords, settle, saidIn } from "./voice.js"; import { AMOUNTS, amountOf, dressUp, shareOf } from "./amount.js"; import { wordTimes } from "./motion.js"; import { SOUNDS, soundOf } from "./sounds.js"; import { varyPhotos, WANT } from "./variety.js"; import { lookForBaked } from "./baked.js"; import { stressCues, sellingWords, claimNotes, wholeNames } from "./phrases.js";
+import { gather, claude, why, frame } from "./assist.js"; import { FEELS, readBrief, atPace } from "./brief.js"; import { SHELVES, FIRST, versionsFor, trioFor } from "./templates.js"; import { PLAN_FOR, guideOf, firstFor, linesFor, clipsIn, planNote, factsOf } from "./guides.js"; import { guideCards, viewGuide } from "./guide.js"; import { lookAtPeople, framePeople, steadyCaptions } from "./faces.js"; import { followPoints } from "./follow.js"; import { followVoice, moveToWords, settle, saidIn } from "./voice.js"; import { AMOUNTS, amountOf, dressUp, shareOf } from "./amount.js"; import { wordTimes } from "./motion.js"; import { SOUNDS, soundOf } from "./sounds.js"; import { varyPhotos, WANT } from "./variety.js"; import { lookForBaked } from "./baked.js"; import { stressCues, sellingWords, claimNotes, wholeNames } from "./phrases.js";
 import { viewMaker, editSlides } from "./maker.js";
-import { SKETCH, tones } from "./motion.js"; import { playSamples } from "./preview.js"; import { TRIO, showStoryboards, scenePicture } from "./storyboard.js"; import { tooTight, MOVES, photoOf, pickMove, moveAll, setMove } from "./moves.js"; import { timelineHtml, fillTimeline, scriptLines, clock } from "./timeline.js"; import { openerScenes } from "./openers.js"; import { EFFECTS, effect, startEffect, effectCommand } from "./effects.js"; import { PROPS, manyPics } from "./props.js"; import { TURNS, roomChanges } from "./transitions.js"; import { STICKERS, USUAL } from "./stickers.js";
+import { SKETCH, tones } from "./motion.js"; import { playSamples } from "./preview.js"; import { TRIO, showStoryboards, scenePicture } from "./storyboard.js"; import { tooTight, MOVES, photoOf, pickMove, moveAll, setMove } from "./moves.js"; import { timelineHtml, fillTimeline, scriptLines, clock } from "./timeline.js"; import { EFFECTS, effect, startEffect, effectCommand } from "./effects.js"; import { PROPS, manyPics } from "./props.js"; import { TURNS, roomChanges } from "./transitions.js"; import { STICKERS, USUAL } from "./stickers.js";
 import { inThousands } from "./numbers.js"; import { isClip, hasFiles, addVideos, sizeOf, needWords, sameLook } from "./upload.js"; import { ELEVATE, gatherLook, applyChanges, cutScene } from "./change.js";
 import { viewPlanner } from "./planner.js";
 import { PILLARS } from "./ideas.js";
@@ -34,11 +34,12 @@ function toast(text, label, fn) {
 }
 
 // Projects ------------------------------------------------------------
-function newProject(tpl, more = {}) {
+function newProject(tpl, more) { const p = makeProject(tpl, more); state.projects[p.id] = p; save(p.id); return p; }
+function makeProject(tpl, more = {}) {
   const t = tpl || { name: "New project", format: "reel", scenes: [{ dur: 5, backdrop: "window", layers: [] }] };
   const p = { id: uid(), title: t.name, format: t.format, status: "editing", style: copy(state.brand?.on ? state.brand.style : STYLES.find((s) => s.id === (t.style || "editorial"))), remind: 30, platforms: [], caption: "", updated: Date.now(),
     scenes: t.scenes.map((s) => s.end && state.brand?.name ? endCard(state.brand, { uid, format: t.format }) : ({ ...copy(s), id: uid(), layers: s.layers.map((l) => ({ ...copy(l), id: uid() })) })), ...more };
-  state.projects[p.id] = p; save(p.id); return p;
+  return p;
 }
 const stills = new Map();
 async function paintThumb(c, p, width) {
@@ -47,9 +48,11 @@ async function paintThumb(c, p, width) {
   if (s.media) { const v = s.cover || s, k = v.media.id + (v.start || 0); if (!stills.has(k)) stills.set(k, loadMedia(v.media, v.start || 0.05)); m = await stills.get(k); }
   const pics = await layerPics(s); thumb(c, p, s, m, width, (l, i) => pics.get(l.id + ":" + i));
 }
-let shelf = "all", find = "";
+let shelf = "all", find = "", blankOpen = false;
 function viewProjects() {
-  main.innerHTML = `<section class="band"><div class="top"><div><h1>What are we making today?</h1><button class="go" id="rawvid" style="margin-top:14px">Upload raw videos and edit them</button> <a class="btn" href="#carousel">Design a carousel</a> <a class="btn" href="#story">Make a story</a></div><div class="row" role="group" aria-label="Type">${[["all", "All"], ...Object.entries(FORMATS).map(([k, f]) => [k, f.name])].map(([k, n]) => `<button data-shelf="${k}" aria-pressed="${shelf === k}">${n}</button>`).join("")}</div></div><div class="shelf" id="shelf"></div></section>
+  main.innerHTML = `<section class="band"><div class="top"><div><h1>What are we making today?</h1><button class="go" id="rawvid" style="margin-top:14px">Upload raw videos and edit them</button> <a class="btn" href="#carousel">Design a carousel</a> <a class="btn" href="#story">Make a story</a></div></div></section>
+  <section class="sec"><h2>Not filmed yet? Start with a plan</h2><p class="note" style="margin:6px 0 16px">Each plan tells you what to film and what to say. Add your clips and the studio edits them.</p><div class="gcards">${guideCards(esc)}</div>
+  <details class="more blank"${blankOpen ? " open" : ""}><summary>Start from an empty layout</summary><div class="row" role="group" aria-label="Type" style="margin:12px 0">${[["all", "All"], ...Object.entries(FORMATS).map(([k, f]) => [k, f.name])].map(([k, n]) => `<button data-shelf="${k}" aria-pressed="${shelf === k}">${n}</button>`).join("")}</div><div class="shelf" id="shelf"></div></details></section>
   <section class="sec"><div class="top"><h2>Your projects</h2><input class="search" id="find" type="search" placeholder="Search projects" aria-label="Search projects" value="${esc(find)}"></div><div id="list"></div></section>`;
   $("#shelf").innerHTML = TEMPLATES.filter((t) => shelf === "all" || t.format === shelf).map((t) => `<button data-tpl="${t.id}"><canvas></canvas><span>${esc(t.name)}<small>${FORMATS[t.format].name}, ${t.scenes.length} ${t.scenes.length > 1 ? "scenes" : "scene"}</small></span></button>`).join("") + `<button data-tpl=""><canvas></canvas><span>Start blank<small>Add your own clips</small></span></button>`;
   $$("[data-tpl]").forEach((b) => {
@@ -58,14 +61,14 @@ function viewProjects() {
     b.onclick = () => { const f = shelf === "all" ? "reel" : shelf, p = newProject(b.dataset.tpl ? t : null, b.dataset.tpl ? {} : { format: f, title: "New " + FORMATS[f].name.toLowerCase() }); open(p.id); };
   });
   $$("[data-shelf]").forEach((b) => (b.onclick = () => { shelf = b.dataset.shelf; viewProjects(); }));
-  $("#rawvid").onclick = () => rawDialog();
+  $("#rawvid").onclick = () => rawDialog(); $(".blank").ontoggle = (e) => (blankOpen = e.target.open); $$("[data-guide]").forEach((b) => (b.onclick = () => startGuide({ id: b.dataset.guide })));
   dropOn(main, rawDialog, $(".band"));
   $("#find").oninput = (e) => { find = e.target.value; listProjects(); };
   listProjects();
 }
 function listProjects() {
   const q = find.toLowerCase(), list = projects().filter((p) => (p.title + p.caption).toLowerCase().includes(q)).sort((a, b) => b.updated - a.updated);
-  $("#list").innerHTML = list.length ? `<div class="grid">${list.map((p) => `<article class="card" data-id="${esc(p.id)}"><button data-do="open" aria-label="Open ${esc(p.title)}"><canvas></canvas></button><b>${esc(p.title)}</b><small>${FORMATS[p.format].name}, ${p.postAt && p.status !== "posted" ? esc(nice(p.postAt)) : STATUS[p.status].toLowerCase()}</small><div class="row"><button class="bare" data-do="copy">Duplicate</button><button class="bare" data-do="del">Delete</button></div></article>`).join("")}</div>` : `<p class="empty">${q ? "No projects match that search." : "Nothing here yet. Pick a template above and it opens ready to edit."}</p>`;
+  $("#list").innerHTML = list.length ? `<div class="grid">${list.map((p) => `<article class="card" data-id="${esc(p.id)}"><button data-do="open" aria-label="Open ${esc(p.title)}"><canvas></canvas></button><b>${esc(p.title)}</b><small>${FORMATS[p.format].name}, ${p.postAt && p.status !== "posted" ? esc(nice(p.postAt)) : STATUS[p.status].toLowerCase()}</small><div class="row"><button class="bare" data-do="copy">Duplicate</button><button class="bare" data-do="del">Delete</button></div></article>`).join("")}</div>` : `<p class="empty">${q ? "No projects match that search." : "Nothing here yet. Upload your videos or pick a plan above."}</p>`;
   $$(".card").forEach((c) => {
     const p = state.projects[c.dataset.id]; paintThumb($("canvas", c), p, 300);
     c.onclick = (e) => {
@@ -76,7 +79,35 @@ function listProjects() {
     };
   });
 }
-function open(id) { pid = id; if (location.hash === "#editor") route(); else location.hash = "editor"; }
+function open(id) { const g = state.projects[id]?.guide; if (g && !g.done) { G = state.projects[id]; return location.hash === "#guide" ? route() : void (location.hash = "guide"); } pid = id; if (location.hash === "#editor") route(); else location.hash = "editor"; }
+
+// Filming plans -------------------------------------------------------
+let forPlan = null, G = null; // the project whose plan is open. It is only saved once something is typed or added
+function makeGuide(d, more = {}) {
+  const g = guideOf(d.id); return makeProject({ name: g.name, format: "reel", scenes: [{ dur: 4, backdrop: "window", layers: [{ role: "key", text: linesFor(d)[0], x: 0.5, y: 0.34, align: "center", anim: "none", size: 116 }] }] }, { status: "idea", guide: { facts: {}, says: {}, clips: {}, extra: [], ...d }, hookText: linesFor(d)[0], ...more });
+}
+function startGuide(d, more) {
+  G = makeGuide(d, more); location.hash === "#guide" ? route() : (location.hash = "guide");
+}
+/** A line picked in the hook vault: it goes into the plan they came from, or starts a new one. */
+function lineToPlan(kind, d, type) { const p = forPlan; if (!p) return startGuide({ id: firstFor(kind).id, ...d }, { hookType: type }); delete p.guide.film; Object.assign(p.guide, d); delete p.guide.says[0]; p.hookType = type; G = p; p.updated = Date.now(); state.projects[p.id] = p; save(p.id); location.hash = "guide"; }
+function guidePage() {
+  const p = G, d = p.guide, pics = new Map(), keepIt = () => { const g = guideOf(d.id), line = linesFor(d)[0], own = d.facts?.area?.trim(); if (!p.brief) p.title = (own ? `${g.name}, ${own}` : g.name).slice(0, 80); if (p.scenes[0]?.layers[0]) p.scenes[0].layers[0].text = line; p.hookText = line; p.updated = Date.now(); state.projects[p.id] = p; save(p.id); };
+  viewGuide({ main, d, esc, opts, toast, dropOn, keep: keepIt, feels: feelsHtml(), hooks: () => { forPlan = p; location.hash = "hooks"; },
+    copy: (t) => navigator.clipboard.writeText(t).then(() => toast("Script copied. Paste it into your notes."), () => toast("Couldn't copy. Try again.")),
+    ready: async (f) => { const r = await readyMedia(f); if (r) sendUp(r.m, f, p.id); return r?.m; },
+    still: async (m) => { if (!pics.has(m.id)) { const b = await frame(m, Math.min(1, (m.length || 2) / 2), 240).catch(() => null); pics.set(m.id, b && URL.createObjectURL(b)); } return pics.get(m.id); },
+    edit: () => { const picks = $$("[name=feel]:checked", main).map((e) => e.value), go = () => { if (dlg.open) dlg.close(); editGuide(p, readBrief(picks, "")); }; state.brand?.edit ? go() : pickLook(go); } });
+}
+/** The clips go in filming order, then the usual automatic edit runs, told what each one was filmed for. */
+async function editGuide(p, asked) {
+  const d = p.guide, g = guideOf(d.id), secs = g.shots.reduce((n, s) => n + s.secs, 0), near = [15, 30, 45, 60].reduce((a, b) => (Math.abs(b - secs) < Math.abs(a - secs) ? b : a)); p.scenes = [];
+  for (const { media } of clipsIn(d)) { const s = { id: uid(), layers: [], backdrop: "plain" }; p.scenes.push(s); putMedia(s, media, p); }
+  d.done = true; p.status = "editing"; p.facts = [p.facts, factsOf(d)].filter(Boolean).join("\n"); p.asked = { ...asked, text: [asked.text, planNote(d)].filter(Boolean).join(". ") }; if (asked.amount) p.amount = asked.amount; p.updated = Date.now(); state.projects[p.id] = p; save(p.id);
+  aiPick = { ...aiPick, trio: versionsFor(state.brand?.edit, asked.trio), target: asked.target || near }; tab = "ai"; open(p.id); await shown(p.id);
+  const how = await captionClips(P.scenes, speechLang(), true); if (P?.id !== p.id || how === "stopped") return; if (how === "none") P.heard = true; if (how !== "failed") editForMe();
+}
+const shown = (id) => new Promise((r) => { const wait = () => (P?.id === id && $("#cv") ? r() : setTimeout(wait, 30)); wait(); });
 
 // Editor --------------------------------------------------------------
 let pid = null, P = null, player = null, sel = 0, layer = null, tab = "ai", history = [], future = [], histTimer = 0;
@@ -179,23 +210,26 @@ async function addClips(files) { const mine = P, fresh = await takeFiles(files);
 $("#musicfile").onchange = async (e) => { const f = e.target.files[0]; if (f && P) { P.music = { ...(await addFile(f)), volume: 0.3 }; changed(true); panel(); } };
 /** True for a picture with a see-through background, such as a logo or a cut-out. */
 function clear(el) { if (!el?.naturalWidth) return false; const c = document.createElement("canvas"); c.width = c.height = 24; const g = c.getContext("2d"); g.drawImage(el, 0, 0, 24, 24); const d = g.getImageData(0, 0, 24, 24).data; let n = 0; for (let i = 3; i < d.length; i += 4) if (d[i] < 40) n++; return n > 40; }
+/** Stores a file and reads its size and length. Nothing when this browser can't open it. */
+async function readyMedia(f) {
+  const m = await addFile(f), el = await loadMedia(m); if (!el) { toast(`This browser can't open ${f.name}. Try an MP4 or JPG.`); return null; }
+  const dur = m.kind === "video" ? Math.floor(el.duration * 10) / 10 || 5 : 4; if (clear(el)) m.alpha = true; m.w = el.naturalWidth || el.videoWidth; m.h = el.naturalHeight || el.videoHeight;
+  if (m.kind === "video") m.length = +el.duration.toFixed(2); return { m, dur };
+}
+function putMedia(s, m, proj, dur = m.kind === "video" ? Math.floor((m.length || 5) * 10) / 10 : 4) {
+  Object.assign(s, { media: m, start: 0, dur, dim: s.dim ?? (s.layers.length ? 0.2 : 0) }); if (tooTight(m, FORMATS[proj.format])) { s.fit = "whole"; s.soft = true; } if (photoOf(s) && !s.motion && proj.format !== "post") Object.assign(s, pickMove(m, proj.scenes.slice(0, proj.scenes.indexOf(s)).findLast(photoOf)));
+}
+const sendUp = (m, f, id, notes = new Set()) => upload(m, f).then((reason) => { if (state.projects[id]) save(id); if (reason && !notes.has(reason)) { notes.add(reason); toast(`${f.name}: ${reason}`); } shareAsset(m); });
 async function takeFiles(files) {
   files = files.filter(isClip); if (!files.length) return toast("Choose a video or a photo."), [];
   const proj = P, notes = new Set(), fresh = []; let first = null;
   for (const [i, f] of files.entries()) {
     if (files.length > 1) toast(`Adding ${i + 1} of ${files.length}`);
-    const m = await addFile(f), el = await loadMedia(m);
-    if (!el) { toast(`This browser can't open ${f.name}. Try an MP4 or JPG.`); continue; }
-    const dur = m.kind === "video" ? Math.floor(el.duration * 10) / 10 || 5 : 4;
-    if (clear(el)) m.alpha = true; m.w = el.naturalWidth || el.videoWidth; m.h = el.naturalHeight || el.videoHeight;
-    if (m.kind === "video") m.length = +el.duration.toFixed(2);
+    const r = await readyMedia(f); if (!r) continue; const { m, dur } = r;
     let s = first === null && (target || (!scene().media ? scene() : null));
     if (!s) { s = { id: uid(), layers: [], backdrop: "plain" }; proj.scenes.splice(++sel, 0, s); }
-    Object.assign(s, { media: m, start: 0, dur, dim: s.dim ?? (s.layers.length ? 0.2 : 0) }); if (tooTight(m, FORMATS[proj.format])) { s.fit = "whole"; s.soft = true; } if (photoOf(s) && !s.motion && proj.format !== "post") Object.assign(s, pickMove(m, proj.scenes.slice(0, proj.scenes.indexOf(s)).findLast(photoOf))); first ??= proj.scenes.indexOf(s); fresh.push(s);
-    upload(m, f).then((reason) => {
-      save(proj.id); if (reason && !notes.has(reason)) { notes.add(reason); toast(`${f.name}: ${reason}`); }
-      shareAsset(m);
-    });
+    putMedia(s, m, proj, dur); first ??= proj.scenes.indexOf(s); fresh.push(s);
+    sendUp(m, f, proj.id, notes);
   }
   target = null; if (P === proj && first !== null) { changed(true); go(first); }
   return fresh;
@@ -211,11 +245,12 @@ const spokenText = (l) => l.cues.map((c) => c[2]).join(" ").replace(/\*/g, "");
 /** The style gallery. It comes before the footage, so the studio knows how to edit it, and the choice is kept in My brand. */
 function pickLook(then) {
   let id = state.brand?.edit || FIRST; const first = !state.brand?.edit; dlg.onclose = null;
-  dlg.innerHTML = `<i class="look-wide" hidden></i><h2>Pick your editing style</h2><p class="note" style="margin-top:6px">Every video starts with this one. Two others close to it are made as well, so you can compare.</p>${SHELVES.map(([n, about, ids]) => `<h3>${n}</h3><p class="note">${about}</p><div class="looks" role="group" aria-label="${n}">${ids.map((k) => `<button data-look="${k}" data-sample="${k}" aria-pressed="${k === id}"><canvas aria-hidden="true"></canvas><b>${editStyle(k).name}</b><span class="note">${editStyle(k).about}</span></button>`).join("")}</div>`).join("")}<div class="row"><button class="go" id="ok">${first ? "Next, add my videos" : "Use this style"}</button><button id="shut">Cancel</button></div>`;
+  dlg.innerHTML = `<i class="look-wide" hidden></i><h2>Pick your editing style</h2><p class="note" style="margin-top:6px">Every video starts with this one. Two others close to it are made as well, so you can compare.</p>${SHELVES.map(([n, about, ids]) => `<h3>${n}</h3><p class="note">${about}</p><div class="looks" role="group" aria-label="${n}">${ids.map((k) => `<button data-look="${k}" data-sample="${k}" aria-pressed="${k === id}"><canvas aria-hidden="true"></canvas><b>${editStyle(k).name}</b><span class="note">${editStyle(k).about}</span></button>`).join("")}</div>`).join("")}<div class="row"><button class="go" id="ok">${first ? "Next" : "Use this style"}</button><button id="shut">Cancel</button></div>`;
   if (!then && first) $("#ok").textContent = "Use this style"; if (!dlg.open) dlg.showModal(); $(`[data-look="${id}"]`, dlg).focus({ preventScroll: true }); dlg.scrollTop = 0; $("#shut").onclick = () => (then && !first ? then() : dlg.close());
   $$("[data-look]", dlg).forEach((b) => (b.onclick = () => { id = b.dataset.look; $$("[data-look]", dlg).forEach((x) => x.setAttribute("aria-pressed", x === b)); }));
   $("#ok").onclick = () => { state.brand = { ...(state.brand || { name: "", handle: "", on: false, style: copy(STYLES[0]) }), edit: id }; save("brand"); if (then) then(); else { dlg.close(); if (location.hash.startsWith("#brand")) viewBrand(); toast("Saved. New videos start with this style."); } }; playSamples(dlg);
 }
+const feelsHtml = () => `<fieldset class="feels"><legend>How should it feel?</legend><div>${Object.entries(FEELS).map(([k, n]) => `<label><input type="checkbox" name="feel" value="${k}"><span>${n}</span></label>`).join("")}</div></fieldset>`;
 /** The way in for raw footage: pick from the gallery, or drop files, as many as you like and as often as you like, before anything starts. */
 function rawDialog(first = []) {
   if (!state.brand?.edit) return pickLook(() => rawDialog(first)); let list = []; dlg.onclose = null;
@@ -224,7 +259,7 @@ function rawDialog(first = []) {
     <ol class="picked" id="picked"></ol><p class="note" id="pickmsg" role="status"></p>
     ${pickOne("project.format", "Make a", Object.entries(FORMATS).filter(([k]) => k !== "post").map(([k, f]) => [k, f.name]), "reel")}${langPick()}
     <div class="mystyle"><p><span class="note">Your style</span><b>${editStyle(state.brand.edit).name}</b></p><button id="restyle">Change</button></div>
-    <fieldset class="feels"><legend>How should it feel?</legend><div>${Object.entries(FEELS).map(([k, n]) => `<label><input type="checkbox" name="feel" value="${k}"><span>${n}</span></label>`).join("")}</div></fieldset>
+    ${feelsHtml()}
     <label>Anything else? Optional<textarea id="wishes" rows="2" maxlength="400" placeholder="For example, fast paced, 30 seconds, start with the kitchen"></textarea></label><div class="row"><button class="go" id="ok" disabled>Upload</button><button id="shut">Cancel</button></div><input type="file" id="rawfiles" accept="video/*" multiple hidden></div>`;
   const show = (msg = "") => {
     const n = list.length; $("#picked").innerHTML = list.map((f, i) => `<li><span>${esc(f.name)}</span><small>${sizeOf(f.size)}</small><button class="bare" data-out="${i}" aria-label="Remove ${esc(f.name)}">Remove</button></li>`).join("");
@@ -238,7 +273,7 @@ function rawDialog(first = []) {
   $("#ok").onclick = async () => {
     const format = $("#f-project-format").value, lang = keepLang(), files = list, asked = readBrief($$("[name=feel]:checked", dlg).map((e) => e.value), $("#wishes").value); if (!files.length) return; dlg.close();
     const p = newProject(null, { format, title: files[0].name.replace(/\.[^.]+$/, "") }); p.scenes[0].layers = []; p.asked = asked; if (asked.amount) p.amount = asked.amount; aiPick = { ...aiPick, trio: versionsFor(state.brand?.edit, asked.trio), target: asked.target || 30 }; tab = "ai";
-    open(p.id); await new Promise((r) => { const wait = () => (P?.id === p.id && $("#cv") ? r() : setTimeout(wait, 30)); wait(); });
+    open(p.id); await shown(p.id);
     if (!(await takeFiles(files)).length || P?.id !== p.id) return; const how = await captionClips(P.scenes, lang, true); if (P?.id !== p.id || how === "stopped") return; if (how === "none") P.heard = true; if (how !== "failed") editForMe(); // straight on to the edit: captions alone are not a finished video
   };
 }
@@ -508,7 +543,7 @@ async function editForMe() {
   if (P.scenes[0]?.hook && (!P.scenes[0].media || P.scenes[0].dur > HOOK_MAX) && P.hookText && clipsOf(P).length) useHookOn(P, { type: P.hookType, text: P.hookText, line: linesOf(P)[0]?.n ?? null }); // a planned hook gets real footage behind it
   await checkBaked(); const mine = P, styles = trio().map((k) => atPace(editStyle(k), P.asked)), target = aiPick.target, opening = P.scenes[0]?.hook ? P.scenes[0] : null, end = state.brand?.name ? 4 : 0, room = Math.max(8, Math.round(target - (opening?.dur || 0) - end)); let wish = "";
   for (;;) { // plan, show the storyboard, and plan again for as long as they ask for changes
-    const r = await withClaude("Drawing your storyboard", async (m, signal) => { const faces = lookAtPeople(m.clips.map((c) => c.media), signal), got = await Promise.allSettled(styles.map((style) => claude(planPrompt({ ...m, taste: state.brand?.taste, style, share: AMOUNTS[amountOf(P)][1], target: room, hook: opening && P.hookText, brief: P.asked?.text, wish }), m.images, signal))), bad = got.find((x) => x.status === "rejected"); if (signal.aborted) throw bad?.reason || Object.assign(new Error("Stopped"), { code: "cancelled" }); let alone = ""; if (got.every((x) => x.status === "rejected")) { if (!m.lines.length || wish) throw bad.reason; console.error("Plan:", bad.reason); alone = why(bad.reason); got.forEach((_, i) => (got[i] = { status: "fulfilled", value: simplePlan(m.lines, room) })); } if (m.lines.length) await faces; return { m, got, alone }; }, P, (p, say, signal) => gather(p, say, signal, true)); if (!r || P !== mine) return;
+    const r = await withClaude("Drawing your storyboard", async (m, signal) => { const faces = lookAtPeople(m.clips.map((c) => c.media), signal), got = await Promise.allSettled(styles.map((style) => claude(planPrompt({ ...m, taste: state.brand?.taste, style, share: AMOUNTS[amountOf(P)][1], target: room, hook: opening && P.hookText, brief: P.asked?.text, wish }), m.images, signal))), bad = got.find((x) => x.status === "rejected"); if (signal.aborted) throw bad?.reason || Object.assign(new Error("Stopped"), { code: "cancelled" }); let alone = ""; if (got.every((x) => x.status === "rejected")) { if (!m.lines.length || wish) throw bad.reason; console.error("Plan:", bad.reason); alone = why(bad.reason); got.forEach((_, i) => (got[i] = { status: "fulfilled", value: simplePlan(m.lines, room, m.clips) })); } if (m.lines.length) await faces; return { m, got, alone }; }, P, (p, say, signal) => gather(p, say, signal, true)); if (!r || P !== mine) return;
     const versions = [], notes = r.alone ? [`${r.alone} So the studio picked the lines itself. Tap Make new ones later for a smarter edit.`] : []; for (const [i, style] of styles.entries()) {
       const g = r.got[i], c = g.status === "fulfilled" && checkPlan(g.value, { ...r.m, style, target: room }); if (!c?.scenes?.length) { notes.push(`${style.name} couldn't be planned this time.`); continue; }
       const x = { format: P.format, scenes: framePeople(await takeStills(buildScenes(c, { ...r.m, style, uid, format: P.format })), P.format) }; dress(x.scenes, style.id); await vary(x.scenes); steadyCaptions(x.scenes, P.format); if (opening) x.scenes.unshift({ ...copy(opening), id: uid() }); setEnd(x);
@@ -676,32 +711,26 @@ const remindPage = () => viewReminders({ main, $, $$, esc, opts, nice, state, sa
 /** Puts a content plan on the calendar as real projects, ready to film or design. */
 function makePosts(posts, facts, undo) {
   const made = posts.map((x) => {
-    const slides = PILLARS[x.pillar].slides, more = { postAt: x.at, status: "idea", platforms: ["Instagram"], facts, brief: { hook: x.hook, film: x.film, slides }, hookText: x.hook }; if (x.format === "reel") { const p = newProject({ name: x.hook, format: "reel", scenes: [{ dur: 8, backdrop: "window", layers: [] }] }, more); p.scenes.unshift(hookScene({ text: x.hook }, { lines: [], clips: [], uid })); setEnd(p); save(p.id); return p; }
+    const slides = PILLARS[x.pillar].slides, more = { postAt: x.at, status: "idea", platforms: ["Instagram"], facts, brief: { hook: x.hook, film: x.film, slides }, hookText: x.hook }; if (x.format === "reel") { const p = makeGuide({ id: PLAN_FOR[x.pillar] || "tips", line: x.hook, film: x.film }, { ...more, title: x.hook }); state.projects[p.id] = p; save(p.id); return p; }
     const list = starter(slides, x.format === "story" ? 4 : 5); list[0] = { ...list[0], head: x.hook }; return newProject({ name: x.hook, format: x.format, scenes: [] }, { ...more, ...(state.brand?.on ? {} : { style: copy(GALLERY) }), scenes: list.map((v) => layoutSlide(v, { uid, format: x.format })) });
   });
   const first = new Date(made[0].postAt), mid = new Date(made[made.length >> 1].postAt); month = new Date(mid.getFullYear(), mid.getMonth(), 1); week = first; only = "all"; location.hash = "timetable"; due();
   setTimeout(() => toast(`${made.length} ${made.length === 1 ? "post" : "posts"} added to your calendar`, "Undo", () => { const same = made.filter((p) => state.projects[p.id]?.status === "idea"); same.forEach((p) => remove(p.id)); if (same.length === made.length) undo(); refresh(); due(); }), 60);
 }
 const plannerPage = () => viewPlanner({ main, $, $$, esc, opts, state, withClaude, toast, make: makePosts });
-const views = { planner: plannerPage, carousel: () => viewMaker("post", makerHelp), story: () => viewMaker("story", makerHelp), ready: viewReady, reminders: remindPage, results: resultsPage, projects: viewProjects, timetable: viewTimetable, brand: viewBrand, editor: viewEditor, hooks: hooksPage };
+const views = { planner: plannerPage, carousel: () => viewMaker("post", makerHelp), story: () => viewMaker("story", makerHelp), ready: viewReady, reminders: remindPage, results: resultsPage, projects: viewProjects, timetable: viewTimetable, brand: viewBrand, editor: viewEditor, hooks: hooksPage, guide: guidePage };
 let at = null;
 // Hook vault ----------------------------------------------------------
 function hooksPage() { return viewHooks({ main, state, esc, opts,
   star: (id, on) => star(id, on).then((ok) => ok || toast("Couldn't save that on tinybiscotti. Try again.")),
   copyLine: (t) => navigator.clipboard.writeText(t).then(() => toast("Line copied"), () => toast("Couldn't copy. Select the line and copy it instead.")),
-  useOpener: (kind, line, type) => { const p = newProject({ name: line.replace(/[.?!]+$/, "").slice(0, 60), format: "reel", scenes: openerScenes(kind, line) }, { hookType: type, hookText: line }); tab = "text"; open(p.id); setTimeout(() => { if (P?.id === p.id) { layer = P.scenes[0].layers[0].id; panel(); player.paint(); toast("Make the line yours, then add your clips."); } }, 60); },
-  useHook: (h) => {
-    const n = h.line.length, p = newProject({ name: (HOOK_TYPES[h.type] || "Hook") + " reel", format: "reel", scenes: [
-      { dur: 3, backdrop: "window", layers: [{ role: "key", text: h.line, x: 0.5, y: 0.36, align: "center", anim: "none", size: n > 60 ? 92 : n > 36 ? 112 : 140 }] },
-      { dur: 8, backdrop: "plain", layers: [{ role: "caption", text: "type what you say\none line at a time", x: 0.5, y: 0.62, align: "center", anim: "words" }] },
-      { dur: 3, backdrop: "plain", layers: [{ role: "key", text: "your call to action", x: 0.5, y: 0.42, align: "center", anim: "rise", size: 130 }] }] }, { hookType: h.type });
-    tab = "text"; open(p.id); setTimeout(() => { if (P?.id === p.id) { layer = P.scenes[0].layers[0].id; panel(); player.paint(); toast("Fill in the blanks, then add your clip."); } }, 60);
-  } }); }
+  useOpener: (kind, line, type) => lineToPlan(kind, { line }, type), verb: forPlan ? "Use as my first line" : "Plan a video with this",
+  useHook: (h, kind) => lineToPlan(kind, { line: h.line, film: h.film }, h.type) }); }
 function route() {
-  let h = location.hash.slice(1); if (!views[h] || (h === "editor" && !state.projects[pid])) h = "projects";
-  if (dlg.open) dlg.close();
+  let h = location.hash.slice(1); if (!views[h] || (h === "editor" && !state.projects[pid]) || (h === "guide" && !G)) h = "projects";
+  if (h !== "hooks") forPlan = null; if (dlg.open) dlg.close();
   if (player) { clearTimeout(histTimer); player.stop(); player = null; } P = null; main.ondrop = main.ondragover = null; at = h;
-  $$("nav a").forEach((a) => (a.hash === "#" + (h === "editor" ? "projects" : h) ? (a.setAttribute("aria-current", "page"), a.parentElement.scrollTo?.({ left: a.offsetLeft - 60 })) : a.removeAttribute("aria-current")));
+  $$("nav a").forEach((a) => (a.hash === "#" + (h === "editor" || h === "guide" ? "projects" : h) ? (a.setAttribute("aria-current", "page"), a.parentElement.scrollTo?.({ left: a.offsetLeft - 60 })) : a.removeAttribute("aria-current")));
   views[h](); scrollTo(0, 0);
 }
 const refresh = () => { if (at === "projects") listProjects(); if (at === "timetable") viewTimetable(); if (at === "ready") viewReady(); if (at === "reminders") remindPage(); };

@@ -16,8 +16,8 @@ test("a counted number always ends exactly as typed", () => { assert.equal(count
 test("effects Claude picks must exist and suit the style", () => { const ctx = { lines: [], clips: [{ id: "C1", media: photo }], style: editStyle("clean-explainer-v1"), source: "" }, c = checkPlan({ scenes: [{ clip: "C1", text: "Park", effect: "count", move: "flash" }, { clip: "C1", text: "Park", effect: "pin", move: "slide" }, { clip: "C1", text: "x", effect: "explode" }] }, ctx); assert.deepEqual(c.scenes.map((s) => [s.effect, s.move]), [[null, null], ["pin", "slide"], [null, null]]); });
 
 test("openers cover every kind of video, stay short and make no claims with numbers", async () => {
-  const { KINDS, OPENERS, FAMILIES, openersFor, openerScenes } = await import("../site/openers.js"), { HOOK_TYPES } = await import("../site/hooks.js"), all = Object.values(OPENERS).flatMap((k) => Object.values(k).flat());
+  const { KINDS, OPENERS, FAMILIES, openersFor } = await import("../site/openers.js"), { HOOK_TYPES } = await import("../site/hooks.js"), all = Object.values(OPENERS).flatMap((k) => Object.values(k).flat());
   assert.equal(new Set(all).size, all.length); for (const l of all) assert.ok(l.length <= 60 && !/\d/.test(l), l);
-  for (const k of Object.keys(KINDS)) { assert.deepEqual(Object.keys(OPENERS[k]), Object.keys(FAMILIES)); assert.equal(openerScenes(k, "Hi")[0].layers[0].text, "Hi"); assert.notEqual(openersFor(k, 0)[0].line, openersFor(k, 1)[0].line); }
+  for (const k of Object.keys(KINDS)) { assert.deepEqual(Object.keys(OPENERS[k]), Object.keys(FAMILIES)); assert.notEqual(openersFor(k, 0)[0].line, openersFor(k, 1)[0].line); }
   for (const f of Object.values(FAMILIES)) assert.ok(HOOK_TYPES[f.type]);
 });
