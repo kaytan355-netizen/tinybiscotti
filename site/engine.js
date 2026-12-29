@@ -1,7 +1,7 @@
 // Draws a project onto a canvas. The preview, the thumbnails and the exported file all use this.
 import { FORMATS, ROLE_SIZE, ONE_WEIGHT } from "./data.js";
 
-import { MOVES_FX, bandNow, smear, starWords } from "./motion.js"; import { photoPlace } from "./moves.js"; import { takenOver, cuesLeft } from "./once.js"; import { TURNS, drawTurn } from "./transitions.js"; import { cleanFrame, cleanPerson } from "./baked.js"; import { PROPS_FX, windowNow, windowSpot, monoNow } from "./props.js";
+import { MOVES_FX, bandNow, smear, starWords, lineEnd } from "./motion.js"; import { photoPlace } from "./moves.js"; import { takenOver, cuesLeft } from "./once.js"; import { TURNS, drawTurn } from "./transitions.js"; import { cleanFrame, cleanPerson } from "./baked.js"; import { PROPS_FX, windowNow, windowSpot, monoNow } from "./props.js";
 const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v));
 const ease = (v) => 1 - (1 - clamp(v)) ** 3;
 export const total = (p) => p.scenes.reduce((n, s) => n + s.dur, 0);
@@ -20,7 +20,7 @@ export function layerFont(p, l) {
   const weight = ONE_WEIGHT.has(family) ? 400 : l.font ? 700 : key ? s.headWeight : s.bodyWeight, italic = l.italic ?? (key && s.italic);
   return { px, css: (size) => `${italic ? "italic " : ""}${weight} ${size}px "${family}", "Noto Sans SC", sans-serif` };
 }
-export const loadFonts = (p) => Promise.all(p.scenes.flatMap((s) => s.layers.flatMap((l) => [layerFont(p, l).css(40), ...(l.look === "duo" ? ['600 40px "Inter"'] : []), ...((["typed", "stack"].includes(l.role) || PROPS_FX[l.role]) ? ['400 40px "Bebas Neue"', '700 40px "Caveat"'] : []), ...(["mix", "title", "fill", "typed", "stack"].includes(l.role) || PROPS_FX[l.role] || l.look === "kinetic" ? [layerFont(p, { ...l, role: "key" }).css(40)] : [])].map((f) => document.fonts.load(f, l.text || "a").catch(() => {})))));
+export const loadFonts = (p) => Promise.all(p.scenes.flatMap((s) => s.layers.flatMap((l) => [layerFont(p, l).css(40), ...(l.look === "duo" ? ['500 40px "Inter"', '800 40px "Inter"'] : []), ...((["typed", "stack"].includes(l.role) || PROPS_FX[l.role]) ? ['400 40px "Bebas Neue"', '700 40px "Caveat"'] : []), ...(["mix", "title", "fill", "typed", "stack"].includes(l.role) || PROPS_FX[l.role] || l.look === "kinetic" ? [layerFont(p, { ...l, role: "key" }).css(40)] : [])].map((f) => document.fonts.load(f, l.text || "a").catch(() => {})))));
 
 // Captions: one line of typing is one caption. With no line breaks, they split every three words.
 export function captionChunks(text) {
@@ -32,9 +32,9 @@ export function captionChunks(text) {
 }
 /** True when a caption has timings from the speech in the clip that is on this scene. */
 export const timed = (scene, l) => !!(l.cues && scene.media && l.clip === scene.media.id);
-function spoken(cues, at) { // each line stays up through a short pause, then clears
+function spoken(cues, at) { // each line clears once it has been said
   let i = cues.length - 1; while (i >= 0 && cues[i][0] > at + 0.02) i--;
-  return i >= 0 && at < Math.min(cues[i][1] + 0.6, cues[i + 1]?.[0] ?? Infinity) ? cues[i][2] : "";
+  return i >= 0 && at < Math.min(lineEnd(cues[i]), cues[i + 1]?.[0] ?? Infinity) ? cues[i][2] : "";
 }
 /** True when a layer only shows for part of its scene, and this is not that part. */
 export const hidden = (l, t) => !!l.until && (t < (l.delay || 0) || t > l.until);
@@ -173,7 +173,7 @@ export function draw(ctx, p, scene, t, media, opt = {}) {
   };
   const person = opt.person && place;
   const drawFx = (l, half) => { if (l.look === "duo" && spot && !theirs && place && l.by !== "hand" && timed(scene, l)) l = { ...l, y: clamp((place[1] + place[3] * (spot.y - spot.tall * 0.4)) / H, 0.2, 0.84) }; /* sits where the video's own captions were */ if (off(l) || (theirs && kinetic(l) && timed(scene, l))) return; let cue = null, end = 0; const now = (timed(scene, l) ? scene.start || 0 : 0) + t;
-    if (kinetic(l)) { if (timed(scene, l)) { const left = cuesLeft(l, taken), i = left.findLastIndex((c) => c[0] <= now + 0.06); end = i < 0 ? 0 : Math.min(left[i][1] + 0.5, left[i + 1]?.[0] ?? Infinity); cue = now < end ? left[i] : null; } else { const c = captionChunks(l.text), each = scene.dur / c.length, i = Math.min(c.length - 1, Math.floor(t / each)); cue = [i * each, i * each + each * 0.8, c[i] || ""]; end = (i + 1) * each; } if (!cue) return; }
+    if (kinetic(l)) { if (timed(scene, l)) { const left = cuesLeft(l, taken), i = left.findLastIndex((c) => c[0] <= now + 0.06); end = i < 0 ? 0 : Math.min(lineEnd(left[i]), left[i + 1]?.[0] ?? Infinity); cue = now < end ? left[i] : null; } else { const c = captionChunks(l.text), each = scene.dur / c.length, i = Math.min(c.length - 1, Math.floor(t / each)); cue = [i * each, i * each + each * 0.8, c[i] || ""]; end = (i + 1) * each; } if (!cue) return; }
     const age = opt.still ? 99 : t - (l.delay || 0); if (age < 0) return; ctx.save(); const b = (kinetic(l) ? FX[l.look] : FX[l.role])({ ctx, W, H, u, p, st, l, age, t, cue, now, end, scene, media, card: cover, half, count: countUp, place, head: l.clear && l.behind && person ? place[1] + (opt.person.head ?? 1) * place[3] : null, left: l.until ? l.until - t : 9, dur: scene.dur, still: opt.still, ink: ink(l), shadow, plain, pic: (i) => opt.pic?.(l, i) }); ctx.restore(); if (b) boxes.push({ id: l.id, mid: l.y, x: b[0] - 16, y: b[1] - 16, w: b[2] + 32, h: b[3] + 32 }); };
   const one = (l, half) => { if (win > 0.25 && l.role !== "window") return; if (FX[l.role] || kinetic(l)) return drawFx(l, half); const it = items.find((x) => x.l === l); if (it) drawWords(it); };
   for (const l of scene.layers) if (l.behind && person) one(l, "back");

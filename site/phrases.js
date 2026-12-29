@@ -49,6 +49,13 @@ export function sellingWords(cues) {
   for (const [from, to] of welcomed(words)) hits.push({ from, to, level: 4, kind: "place", name: true, text: words.slice(from, to + 1).map((x) => x.w).join(" ").replace(/[.,!?;:]+$/, "").replace(/['’]s$/, ""), cue: words[from].i, last: words[to].i });
   hits.sort((a, b) => b.level - a.level || b.to - b.from - (a.to - a.from) || a.from - b.from); const kept = []; for (const h of hits) if (!kept.some((k) => h.from <= k.to && h.to >= k.from)) kept.push(h); return kept.sort((a, b) => a.from - b.from);
 }
+/** Keeps every selling phrase, such as "Tai Keng Gardens", on one caption line. The rest of it joins the line it started on, or the whole phrase moves to the next line if that would be too long. `wordTimes` comes from motion.js. */
+export function wholeNames(cues, wordTimes) {
+  const all = cues.map((c) => ({ e: c[1], w: String(c[2]).split(/\s+/).filter(Boolean), at: [...wordTimes(c)] })), hits = sellingWords(cues).filter((h) => h.last === h.cue + 1); let moved = false;
+  for (const h of hits.reverse()) { let n = 0; for (let i = 0; i < h.last; i++) n += String(cues[i][2]).split(/\s+/).filter(Boolean).length; const a = all[h.cue], b = all[h.last], over = h.to - n + 1, before = n - h.from; if (over < 1 || over > b.w.length || before < 1 || before > a.w.length || b.at[0] - a.at.at(-1) > 1.5) continue; const fits = [...a.w, ...b.w.slice(0, over)].join(" ").length <= 34; if (!fits && !h.name && a.w.length - before < 3) continue; moved = true;
+    if (fits) { a.w.push(...b.w.splice(0, over)); a.at.push(...b.at.splice(0, over)); a.e = b.w.length ? b.at[0] : b.e; } else { b.w.unshift(...a.w.splice(-before)); b.at.unshift(...a.at.splice(-before)); a.e = b.at[0]; } }
+  return moved ? all.filter((x) => x.w.length).map((x) => [x.at[0], x.e, x.w.join(" "), ...(x.w.length > 1 ? [x.at.join(" ")] : [])]) : cues;
+}
 /** Stresses the best phrase in each caption line. Where a line has none, whatever was already stressed there stays, unless it was only praise. */
 export function stressCues(cues, namesOnly = false) {
   const found = sellingWords(cues).filter((h) => !namesOnly || h.name), taken = new Map(); for (const h of [...found].sort((a, b) => b.level - a.level || b.to - b.from - (a.to - a.from))) { if ([h.cue, h.last].some((i) => taken.has(i) && taken.get(i) !== h)) continue; for (let i = h.cue; i <= h.last; i++) taken.set(i, h); }

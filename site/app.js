@@ -7,10 +7,10 @@ import { viewHooks, HOOK_TYPES } from "./hooks.js";
 import { viewResults } from "./results.js";
 import { EDITS, editStyle, clipsOf, linesOf, checkPlan, buildScenes, hookScene, endCard, missingDetails, strayNumbers, mediaIn } from "./plan.js";
 import { hooksPrompt, planPrompt, repurposePrompt, partsPrompt, changePrompt, VERSIONS } from "./prompts.js";
-import { gather, claude, why, frame } from "./assist.js"; import { lookAtPeople, framePeople } from "./faces.js"; import { followPoints } from "./follow.js"; import { followVoice, moveToWords, settle, saidIn } from "./voice.js"; import { AMOUNTS, amountOf, dressUp, shareOf } from "./amount.js"; import { wordTimes } from "./motion.js"; import { SOUNDS, soundOf } from "./sounds.js"; import { varyPhotos, WANT } from "./variety.js"; import { lookForBaked } from "./baked.js"; import { stressCues, sellingWords, claimNotes } from "./phrases.js";
+import { gather, claude, why, frame } from "./assist.js"; import { lookAtPeople, framePeople, steadyCaptions } from "./faces.js"; import { followPoints } from "./follow.js"; import { followVoice, moveToWords, settle, saidIn } from "./voice.js"; import { AMOUNTS, amountOf, dressUp, shareOf } from "./amount.js"; import { wordTimes } from "./motion.js"; import { SOUNDS, soundOf } from "./sounds.js"; import { varyPhotos, WANT } from "./variety.js"; import { lookForBaked } from "./baked.js"; import { stressCues, sellingWords, claimNotes, wholeNames } from "./phrases.js";
 import { viewMaker, editSlides } from "./maker.js";
 import { SKETCH, tones } from "./motion.js"; import { playSamples } from "./preview.js"; import { TRIO, showStoryboards, scenePicture } from "./storyboard.js"; import { tooTight, MOVES, photoOf, pickMove, moveAll, setMove } from "./moves.js"; import { timelineHtml, fillTimeline, scriptLines, clock } from "./timeline.js"; import { openerScenes } from "./openers.js"; import { EFFECTS, effect, startEffect, effectCommand } from "./effects.js"; import { PROPS, manyPics } from "./props.js"; import { TURNS, roomChanges } from "./transitions.js"; import { STICKERS, USUAL } from "./stickers.js";
-import { ELEVATE, gatherLook, applyChanges, cutScene } from "./change.js";
+import { inThousands } from "./numbers.js"; import { isClip, hasFiles, addVideos, sizeOf, needWords, sameLook } from "./upload.js"; import { ELEVATE, gatherLook, applyChanges, cutScene } from "./change.js";
 import { viewPlanner } from "./planner.js";
 import { PILLARS } from "./ideas.js";
 import { splitLines, markPart, HOOK_MAX } from "./plan.js";
@@ -58,7 +58,8 @@ function viewProjects() {
     b.onclick = () => { const f = shelf === "all" ? "reel" : shelf, p = newProject(b.dataset.tpl ? t : null, b.dataset.tpl ? {} : { format: f, title: "New " + FORMATS[f].name.toLowerCase() }); open(p.id); };
   });
   $$("[data-shelf]").forEach((b) => (b.onclick = () => { shelf = b.dataset.shelf; viewProjects(); }));
-  $("#rawvid").onclick = rawDialog;
+  $("#rawvid").onclick = () => rawDialog();
+  dropOn(main, rawDialog, $(".band"));
   $("#find").oninput = (e) => { find = e.target.value; listProjects(); };
   listProjects();
 }
@@ -113,6 +114,8 @@ function viewEditor() {
   player.onCutFail = () => toast("The cut-out tool didn't load, so those words show in front."); player.setProject(P); player.prepare(); player.seek(0); strip(); panel(); undoButtons();
   if (P.scenes.some((s) => s.layers.some((l) => WANT[l.role] && l.pics))) varyNow();
   if (!P.clean) { P.clean = true; let n = 0; const plain = (l) => l.role === "caption" && l.cues && (!l.look || l.look === "kinetic") && !l.font; if (!P.versions?.length) for (const l of P.scenes.flatMap((s) => s.layers).filter(plain)) { l.cues = stressCues(relined(l.cues, wordTimes)); l.text = l.cues.map((c) => c[2]).join("\n"); } for (const l of [...P.scenes, ...(P.versions || []).flatMap((v) => v.scenes)].flatMap((s) => s.layers).filter(plain)) { l.look = "duo"; delete l.quiet; delete l.size; l.hot = false; n++; } save(P.id); if (n) { panel(); player.prepare(); } } // captions from before the clean style
+  if (!P.commas) { P.commas = true; for (const list of [P.scenes, ...(P.versions || []).map((v) => v.scenes)]) inThousands(list); save(P.id); } // 3000 becomes 3,000 in projects from before
+  if (!P.whole) { P.whole = true; let n = 0; for (const l of [...P.scenes, ...(P.versions || []).flatMap((v) => v.scenes)].flatMap((s) => s.layers)) if (l.role === "caption" && l.cues) { const c = wholeNames(l.cues, wordTimes); if (c !== l.cues) { l.cues = stressCues(c); l.text = l.cues.map((x) => x[2]).join("\n"); n++; } } save(P.id); if (n) { panel(); player.prepare(); } } // place names cut over two lines, in projects from before they were kept whole
   if (!P.named) { P.named = true; for (const l of [...P.scenes, ...(P.versions || []).flatMap((v) => v.scenes)].flatMap((s) => s.layers)) if (l.cues && /welcome/i.test(l.text)) { l.cues = stressCues(l.cues, true); l.text = l.cues.map((c) => c[2]).join("\n"); } save(P.id); } // place names after "welcome to", in projects from before they were spotted
   if (linesOf(P).length) { const mine = P; checkBaked().then((n) => { if (n && P === mine) bakedToast(); }); }
   if (!P.voiced && linesOf(P).length) { const mine = P, n = settle(P.scenes, linesOf(P)); P.voiced = true; if (n) { commit(); changed(true); panel(); toast(`${n === 1 ? "One effect was" : n + " effects were"} staying on too long. ${n === 1 ? "It now follows" : "They now follow"} your voice.`, "Undo", () => { if (P !== mine) return; travel(true); P.voiced = true; save(P.id); }); } }
@@ -137,8 +140,7 @@ function viewEditor() {
   };
   cv.onpointermove = (e) => { if (!drag) return; const [x, y] = at(e); if (!drag.moved) { if (Math.hypot(x - drag.x, y - drag.y) < 8) return; if (drag.l.stack) for (const b of player.boxes) { const o = scene().layers.find((k) => k.id === b.id); if (o?.stack) { o.y = b.mid; delete o.stack; } delete scene().flow; } drag.ly = drag.l.y; delete drag.l.clear; drag.l.by = "hand"; drag.moved = true; } let nx = drag.lx + (x - drag.x) / cv.width; if (Math.abs(nx - 0.5) < 0.02) nx = 0.5; drag.l.x = Math.min(0.98, Math.max(0.02, nx)); drag.l.y = Math.min(0.97, Math.max(0.03, drag.ly + (y - drag.y) / cv.height)); player.paint(); };
   cv.onpointerup = cv.onpointercancel = () => { if (drag?.moved) changed(); drag = null; };
-  main.ondragover = (e) => { if (e.dataTransfer?.types.includes("Files")) e.preventDefault(); };
-  main.ondrop = (e) => { if (e.dataTransfer?.files.length && P) { e.preventDefault(); takeFiles([...e.dataTransfer.files]); } };
+  dropOn(main, (files) => P && addClips(files), $(".frame"));
 }
 let watchEnd = null;
 function playing(on) { const b = $("#play"); if (b) { b.setAttribute("aria-label", on ? "Pause" : "Play"); b.dataset.on = on; } }
@@ -166,14 +168,22 @@ function go(i) { stopPlay(); sel = i; layer = null; player.opt.selected = null; 
 
 let target = null;
 function pick(into) { target = into; $("#files").value = ""; $("#files").click(); }
-$("#files").onchange = (e) => takeFiles([...e.target.files]);
+$("#files").onchange = (e) => addClips([...e.target.files]);
+/** Lets files be dropped on `area`, lighting up `mark` while they are held over it. */
+function dropOn(area, take, mark) {
+  let off; area.ondragover = (e) => { if (!hasFiles(e)) return; e.preventDefault(); e.dataTransfer.dropEffect = "copy"; mark.classList.add("over"); clearTimeout(off); off = setTimeout(() => mark.classList.remove("over"), 250); };
+  area.ondrop = (e) => { if (!hasFiles(e)) return; e.preventDefault(); clearTimeout(off); mark.classList.remove("over"); take([...e.dataTransfer.files]); };
+}
+for (const k of ["dragover", "drop"]) addEventListener(k, (e) => { if (hasFiles(e) && !e.defaultPrevented) { e.preventDefault(); e.dataTransfer.dropEffect = "none"; } }); // a file dropped beside the target must not replace the studio
+async function addClips(files) { const mine = P, fresh = await takeFiles(files); if (P === mine) askWords(fresh); }
 $("#musicfile").onchange = async (e) => { const f = e.target.files[0]; if (f && P) { P.music = { ...(await addFile(f)), volume: 0.3 }; changed(true); panel(); } };
 /** True for a picture with a see-through background, such as a logo or a cut-out. */
 function clear(el) { if (!el?.naturalWidth) return false; const c = document.createElement("canvas"); c.width = c.height = 24; const g = c.getContext("2d"); g.drawImage(el, 0, 0, 24, 24); const d = g.getImageData(0, 0, 24, 24).data; let n = 0; for (let i = 3; i < d.length; i += 4) if (d[i] < 40) n++; return n > 40; }
 async function takeFiles(files) {
-  files = files.filter((f) => /^(video|image)\//.test(f.type)); if (!files.length) return toast("Choose a video or a photo.");
-  const proj = P, notes = new Set(); let first = null;
-  for (const f of files) {
+  files = files.filter(isClip); if (!files.length) return toast("Choose a video or a photo."), [];
+  const proj = P, notes = new Set(), fresh = []; let first = null;
+  for (const [i, f] of files.entries()) {
+    if (files.length > 1) toast(`Adding ${i + 1} of ${files.length}`);
     const m = await addFile(f), el = await loadMedia(m);
     if (!el) { toast(`This browser can't open ${f.name}. Try an MP4 or JPG.`); continue; }
     const dur = m.kind === "video" ? Math.floor(el.duration * 10) / 10 || 5 : 4;
@@ -181,14 +191,14 @@ async function takeFiles(files) {
     if (m.kind === "video") m.length = +el.duration.toFixed(2);
     let s = first === null && (target || (!scene().media ? scene() : null));
     if (!s) { s = { id: uid(), layers: [], backdrop: "plain" }; proj.scenes.splice(++sel, 0, s); }
-    Object.assign(s, { media: m, start: 0, dur, dim: s.dim ?? (s.layers.length ? 0.2 : 0) }); if (tooTight(m, FORMATS[proj.format])) { s.fit = "whole"; s.soft = true; } if (photoOf(s) && !s.motion && proj.format !== "post") Object.assign(s, pickMove(m, proj.scenes.slice(0, proj.scenes.indexOf(s)).findLast(photoOf))); first ??= proj.scenes.indexOf(s);
+    Object.assign(s, { media: m, start: 0, dur, dim: s.dim ?? (s.layers.length ? 0.2 : 0) }); if (tooTight(m, FORMATS[proj.format])) { s.fit = "whole"; s.soft = true; } if (photoOf(s) && !s.motion && proj.format !== "post") Object.assign(s, pickMove(m, proj.scenes.slice(0, proj.scenes.indexOf(s)).findLast(photoOf))); first ??= proj.scenes.indexOf(s); fresh.push(s);
     upload(m, f).then((reason) => {
       save(proj.id); if (reason && !notes.has(reason)) { notes.add(reason); toast(`${f.name}: ${reason}`); }
       shareAsset(m);
     });
   }
   target = null; if (P === proj && first !== null) { changed(true); go(first); }
-  return first !== null;
+  return fresh;
 }
 
 // Speech to captions ---------------------------------------------------
@@ -198,19 +208,34 @@ const keepLang = () => { const v = $("#f-lang").value; try { localStorage.setIte
 const SAMPLE = new Set(["type what you say\none line at a time", ...TEMPLATES.flatMap((t) => t.scenes.flatMap((s) => s.layers.map((l) => l.text)))]);
 const spokenText = (l) => l.cues.map((c) => c[2]).join(" ").replace(/\*/g, "");
 
-function rawDialog() {
-  dlg.innerHTML = `<h2>Upload raw videos</h2><p class="note" style="margin-top:6px">Each video becomes a scene, and what you say becomes captions timed to your voice.</p>${pickOne("project.format", "Make a", Object.entries(FORMATS).filter(([k]) => k !== "post").map(([k, f]) => [k, f.name]), "reel")}${langPick()}<div class="row"><button class="go" id="ok">Choose videos</button><button id="shut">Cancel</button></div>`;
-  dlg.showModal(); dlg.onclose = null; $("#shut").onclick = () => dlg.close();
-  $("#ok").onclick = () => {
-    const format = $("#f-project-format").value, lang = keepLang(), input = document.createElement("input");
-    input.type = "file"; input.accept = "video/*"; input.multiple = true; input.id = "rawfiles"; input.hidden = true; $("#rawfiles")?.remove(); document.body.append(input);
-    input.onchange = async () => {
-      const files = [...input.files]; input.remove(); if (!files.length) return; dlg.close();
-      const p = newProject(null, { format, title: files[0].name.replace(/\.[^.]+$/, "") }); p.scenes[0].layers = []; tab = "ai";
-      open(p.id); await new Promise((r) => { const wait = () => (P?.id === p.id && $("#cv") ? r() : setTimeout(wait, 30)); wait(); });
-      if (await takeFiles(files)) captionClips(p.scenes, lang);
-    }; input.click();
+/** The way in for raw footage: pick from the gallery, or drop files, as many as you like and as often as you like, before anything starts. */
+function rawDialog(first = []) {
+  let list = []; dlg.onclose = null;
+  dlg.innerHTML = `<div id="upbox"><h2>Upload raw videos</h2><p class="note" style="margin-top:6px">Each video becomes a scene, and what you say becomes captions timed to your voice.</p>
+    <div class="drop" id="drop"><button class="go" id="choose">Choose from gallery</button><p id="drophint"><span class="mouse">or drop your videos here</span><span class="touch">You can pick several at once</span></p></div>
+    <ol class="picked" id="picked"></ol><p class="note" id="pickmsg" role="status"></p>
+    ${pickOne("project.format", "Make a", Object.entries(FORMATS).filter(([k]) => k !== "post").map(([k, f]) => [k, f.name]), "reel")}${langPick()}<div class="row"><button class="go" id="ok" disabled>Upload</button><button id="shut">Cancel</button></div><input type="file" id="rawfiles" accept="video/*" multiple hidden></div>`;
+  const show = (msg = "") => {
+    const n = list.length; $("#picked").innerHTML = list.map((f, i) => `<li><span>${esc(f.name)}</span><small>${sizeOf(f.size)}</small><button class="bare" data-out="${i}" aria-label="Remove ${esc(f.name)}">Remove</button></li>`).join("");
+    $$("[data-out]", dlg).forEach((b) => (b.onclick = () => { list.splice(+b.dataset.out, 1); show(); $("#choose").focus(); }));
+    $("#choose").textContent = n ? "Add more videos" : "Choose from gallery"; $("#choose").classList.toggle("go", !n); $("#ok").disabled = !n; $("#ok").textContent = n > 1 ? `Upload ${n} videos` : "Upload video"; $("#pickmsg").textContent = msg;
   };
+  const add = (files) => { const r = addVideos(list, files); list = r.list; show(r.left ? (r.left === 1 ? "One file isn't a video, so it was left out." : `${r.left} files aren't videos, so they were left out.`) + " You can add photos once your project is open." : ""); };
+  $("#choose").onclick = () => { $("#rawfiles").value = ""; $("#rawfiles").click(); }; $("#rawfiles").onchange = (e) => add([...e.target.files]); $("#shut").onclick = () => dlg.close();
+  dropOn($("#upbox"), add, $("#drop")); show(); if (first.length) add(first); if (!dlg.open) dlg.showModal();
+  $("#ok").onclick = async () => {
+    const format = $("#f-project-format").value, lang = keepLang(), files = list; if (!files.length) return; dlg.close();
+    const p = newProject(null, { format, title: files[0].name.replace(/\.[^.]+$/, "") }); p.scenes[0].layers = []; tab = "ai";
+    open(p.id); await new Promise((r) => { const wait = () => (P?.id === p.id && $("#cv") ? r() : setTimeout(wait, 30)); wait(); });
+    if ((await takeFiles(files)).length && P?.id === p.id) captionClips(P.scenes, lang);
+  };
+}
+/** Clips added to a video that is already open: offers to caption just those. */
+function askWords(scenes) {
+  const list = needWords(scenes), n = list.length, mine = P; if (!n || P.format === "post" || dlg.open) return;
+  stopPlay(); dlg.innerHTML = `<h2>${n > 1 ? `Add captions to your ${n} new clips?` : "Add captions to your new clip?"}</h2><p class="note" style="margin-top:6px">The studio listens to ${n > 1 ? "them" : "it"} and writes what is said, timed to the voice. Your other captions stay as they are.</p>${langPick()}<div class="row"><button class="go" id="ok">Add captions</button><button id="shut">Not now</button></div>`;
+  dlg.onclose = null; dlg.showModal(); $("#shut").onclick = () => dlg.close();
+  $("#ok").onclick = () => { const lang = keepLang(); dlg.close(); if (P === mine) captionClips(mine.scenes.filter((s) => list.some((x) => x.media.id === s.media?.id)), lang); };
 }
 function speechDialog() {
   stopPlay(); const clips = P.scenes.filter((s) => s.media?.kind === "video"), one = scene().media?.kind === "video";
@@ -222,7 +247,7 @@ function speechDialog() {
 }
 /** Listens to each clip once, then puts its captions on every scene that uses it. */
 async function captionClips(scenes, lang) {
-  const proj = P, clips = [...new Map(scenes.filter((s) => s.media?.kind === "video").map((s) => [s.media.id, s.media])).values()], ctl = new AbortController(), problems = []; let lines = 0, silent = 0;
+  const proj = P, clips = [...new Map(scenes.filter((s) => s.media?.kind === "video").map((s) => [s.media.id, s.media])).values()], ctl = new AbortController(), problems = [], like = sameLook(proj.scenes, scenes); let lines = 0, silent = 0;
   if (!clips.length) return "none";
   dlg.innerHTML = `<h2>Writing your captions</h2><p class="note" id="spname" style="margin-top:6px;overflow-wrap:anywhere"></p><progress id="spbar" max="1" value="0"></progress><p id="spmsg" role="status" style="margin-top:10px">Starting</p><div class="row"><button id="shut">Stop</button></div>`;
   await new Promise((r) => setTimeout(r)); dlg.showModal(); $("#shut").onclick = () => dlg.close(); dlg.onclose = () => { ctl.abort(); dlg.onclose = null; };
@@ -236,7 +261,7 @@ async function captionClips(scenes, lang) {
       for (const s of proj.scenes.filter((x) => x.media?.id === m.id && scenes.includes(x))) {
         let l = s.layers.find((x) => x.cues) || s.layers.find((x) => x.role === "caption" && SAMPLE.has(x.text));
         if (!l) s.layers.push((l = { id: uid(), role: "caption", x: 0.5, y: proj.format === "video" ? 0.84 : 0.62, align: "center" }));
-        Object.assign(l, { anim: "words", cues: stressCues(copy(cues)), clip: m.id, look: "duo", hot: false }); l.text = l.cues.map((c) => c[2]).join("\n"); if (s === scene()) layer = l.id;
+        Object.assign(l, { anim: "words", cues: stressCues(copy(cues)), clip: m.id, look: "duo", hot: false, ...like }); l.text = l.cues.map((c) => c[2]).join("\n"); if (s === scene()) layer = l.id;
       }
     } catch (e) { problems.push(`${m.name}: ${e.message}`); }
   }
@@ -474,7 +499,7 @@ async function editForMe() {
     const r = await withClaude("Drawing your storyboard", async (m, signal) => { const faces = lookAtPeople(m.clips.map((c) => c.media), signal), got = await Promise.allSettled(styles.map((style) => claude(planPrompt({ ...m, taste: state.brand?.taste, style, share: AMOUNTS[amountOf(P)][1], target: room, hook: opening && P.hookText, wish }), m.images, signal))), bad = got.find((x) => x.status === "rejected"); if (signal.aborted || got.every((x) => x.status === "rejected")) throw bad.reason; if (m.lines.length) await faces; return { m, got }; }); if (!r || P !== mine) return;
     const versions = [], notes = []; for (const [i, style] of styles.entries()) {
       const g = r.got[i], c = g.status === "fulfilled" && checkPlan(g.value, { ...r.m, style, target: room }); if (!c?.scenes?.length) { notes.push(`${style.name} couldn't be planned this time.`); continue; }
-      const x = { format: P.format, scenes: framePeople(await takeStills(buildScenes(c, { ...r.m, style, uid, format: P.format })), P.format) }; dress(x.scenes, style.id); await vary(x.scenes); if (opening) x.scenes.unshift({ ...copy(opening), id: uid() }); setEnd(x);
+      const x = { format: P.format, scenes: framePeople(await takeStills(buildScenes(c, { ...r.m, style, uid, format: P.format })), P.format) }; dress(x.scenes, style.id); await vary(x.scenes); steadyCaptions(x.scenes, P.format); if (opening) x.scenes.unshift({ ...copy(opening), id: uid() }); setEnd(x);
       const plain = !state.brand?.on && ["editorial", ...EDITS.map((e) => e.look)].includes(P.style.id); // an untouched look gets the one made for each edit; a chosen look stays
       versions.push({ id: style.id, name: style.name, scenes: x.scenes, style: copy(plain ? STYLES.find((s) => s.id === (style.look || STYLE_FOR[style.id] || "editorial")) : P.style) }); notes.push(...c.problems, ...list(g.value?.notes));
     }
@@ -492,7 +517,7 @@ async function makeThree() {
     if (!["reel", "story", "post"].includes(x?.format) || made.some((p) => p.format === x.format)) continue;
     const style = editStyle(x.format === "story" ? "quick-tour-v1" : trio()[0]), c = checkPlan(x, { ...r.m, style }), h = x.format !== "post" && x.hook ? tidyHook({ type: x.type, text: x.hook, line: x.hookLine }, r.m.source) : null; if (!c.scenes.length) continue;
     const p = newProject({ name: String(x.title || from.title).slice(0, 80), format: x.format, scenes: [] }, { style: copy(from.style), facts: from.facts || "", caption: String(x.caption || "").slice(0, 1500), edit: style.id, hookType: HOOK_TYPES[x.type] ? x.type : null, hookText: h?.text || "", script: copy(from.script), scenes: framePeople(await takeStills(buildScenes(c, { ...r.m, style, uid, format: x.format })), x.format) });
-    if (h) p.scenes.unshift(hookScene(h, { ...r.m, uid })); setEnd(p); save(p.id); made.push(p);
+    steadyCaptions(p.scenes, x.format); if (h) p.scenes.unshift(hookScene(h, { ...r.m, uid })); setEnd(p); save(p.id); made.push(p);
     const stray = [...new Set([...(h?.stray || []), ...strayNumbers(p.caption, r.m.source)])]; notes.push(...c.problems.map((t) => `${FORMATS[p.format].name}. ${t}`), ...(stray.length ? [`${FORMATS[p.format].name}: check "${stray.join(", ")}". It isn't in what you said or your facts.`] : []));
   }
   if (!made.length) return toast("tinybiscotti's ideas didn't match your clips. Try again."); aiNotesFor = P.id; aiNotes = notes; save(from.id); panel();
@@ -515,7 +540,7 @@ async function makeParts(smart) {
   }
   if (!parts.length) return toast("tinybiscotti's plan didn't match what you said. Try again, or split by length."); if (parts.length < count) notes.push(`This made ${parts.length} ${parts.length === 1 ? "part" : "parts"}, not ${count}.`);
   if (smart) { const time = (l) => l.reduce((n, y) => n + y.e - y.s, 0), cut = 1 - time(r.m.lines.filter((l) => skip.includes(l.n))) / time(r.m.lines); if (cut > 0.25) notes.push(`About ${Math.round(cut * 100)}% of what you said was left out. Check nothing important is missing.`); }
-  for (const q of parts) { q.scenes = framePeople(await takeStills(buildScenes(q.c, { ...r.m, style, uid, format: "reel" })), "reel"); dress(q.scenes, style.id); await vary(q.scenes); }
+  for (const q of parts) { q.scenes = framePeople(await takeStills(buildScenes(q.c, { ...r.m, style, uid, format: "reel" })), "reel"); dress(q.scenes, style.id); await vary(q.scenes); steadyCaptions(q.scenes, "reel"); }
   const series = uid(), made = parts.map(({ x, c, h, title, scenes }, i) => {
     const p = newProject({ name: `${from.title}, part ${i + 1}${title ? ": " + title : ""}`.slice(0, 100), format: "reel", scenes: [] }, { style: copy(from.style), facts: from.facts || "", caption: String(x.caption || "").slice(0, 1500), edit: style.id, series, hookType: h ? h.type : null, hookText: h?.text || "", script: copy(from.script), scenes });
     if (h?.text) p.scenes.unshift(hookScene(h, { ...r.m, uid })); markPart(p.scenes, { n: i + 1, of: parts.length, next: parts[i + 1]?.title, uid }); setEnd(p); save(p.id);

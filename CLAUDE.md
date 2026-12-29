@@ -22,6 +22,7 @@ It is a claude.ai artifact, "My studio", made of plain JavaScript modules in `si
 - `follow.js` keeps an arrow on the thing it points at while the camera moves.
 - `phrases.js` the selling words agents use here ("full height", "ensuite", prices, sizes, tenure), stressed by itself wherever they are said, one for each caption line, plus claims to check before posting. Praise ("stunning") is never stressed.
 - `timeline.js` the coloured timeline, film frames, sound wave and script beside the preview.
+- `tour.js` the home tour rules, for editing styles marked `tour`: one order, key facts first, price last, the place name as a big title right after "Welcome to", each room named once in colour. Only when the plan says the video is a home. Facts and prices are shown only if they were said or typed in.
 - `storyboard.js` the storyboard. A video is never made before the person has seen it, and they always get three, in different editing styles, kept in `project.versions`. `trio()` in `app.js` picks the styles.
 - `openers.js` first lines to say, for a home, teaching, or a day in the agent's life. Lines are our own words, with no numbers.
 - `preview.js` the moving samples of each editing style in the Edit tab. A new editing style needs a sample there.
@@ -60,7 +61,10 @@ What works for agents: one named area or kind of owner, one clear opinion, one r
 - **Never show the same words twice.** An effect replaces the words it shows: `once.js` takes them out of the caption, and `baked.js` covers them where the video came with captions in its picture. A video with its own captions doesn't get the studio's as well, unless someone asks for them (`ownCaps`).
 
 ## Style someone chose
-- Captions use the `duo` look ("Clean"): big close-set lines in warm white, the selling phrase on its own line in see-through teal, words that grow in as they're said and leave from the left. It copies the caption style of their favourite reel, so keep it the default everywhere.
+- Captions use the `duo` look ("Clean"): big close-set lines in warm white, the selling phrase on its own line in see-through teal, joining words lighter and key words bold. It is the default everywhere.
+- Captions come in as a chunk of 2 to 4 words (`chunksOf` in `motion.js`), never word by word, so they don't pull attention from the home. They keep one height for the whole video (`steadyCaptions` in `faces.js`) and move only for a shot where they would cover a face. No effect may cover the presenter's face either.
+- Big numbers have commas: 3,000 and 3,000,000 (`thousands` in `numbers.js`). Years, phone numbers, postcodes, unit numbers and licence numbers don't. New code that writes words on screen must go through it.
+- A name or selling phrase is never cut over two captions (`wholeNames` in `phrases.js`). A word leaves when it has been said: the speech tool stretches the last word of a sentence over the pause after it, so use `saidBy` and `lineEnd` (`motion.js`), never the raw end time.
 - Photos in one group (orbit, wall, folder) are all different. `variety.js` drops look-alikes and fills the gaps with other photos, then stills of the rooms from the video. Show fewer cards rather than repeat one.
 - No shadow, glow or blur behind `duo` captions: they asked for it gone. On very bright pictures the white words turn dark instead. When the studio's captions replace the video's own, nothing of the old words may show, coloured lines included.
 
@@ -70,6 +74,7 @@ What works for agents: one named area or kind of owner, one clear opinion, one r
 
 ## The bar for a first draft
 The owner's goal: someone uploads raw footage and gets a video they can post with little or no editing. Anything left to fix, they type in plain words and it is done exactly.
+- Uploading (`upload.js`, `rawDialog`): pick from the gallery, drop files, and take several at once, added to as often as they like before starting. Whenever clips are added to an open video, `askWords` offers to caption only the new ones, in the same look as the others. Every new way to add clips goes through `addClips`. Check with `test/browser8.mjs`.
 - Anything a button can change, a typed request must be able to change too. A new control in the editor means a new step in `change.js`, a line in `changePrompt`, and a check in `test/browser5.mjs`.
 - When a request shows a lasting taste, the studio offers to remember it (`brand.taste`, shown in My brand). Every plan and every change reads that list. Nothing is remembered without a tap.
 - Keep the editor calm: one gallery, few words, sensible defaults. Put a new effect in the gallery before adding a new panel.

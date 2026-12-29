@@ -13,7 +13,7 @@ export function takenOver(s) {
 /** A caption line without the words an effect shows. What's left stays only if it still reads as a phrase; otherwise the line goes. */
 export function withoutTaken(cue, taken) {
   if (!taken.length || !taken.some(([a, b]) => a < cue[1] && b > cue[0] - 0.02)) return cue; const at = wordTimes(cue), list = starWords(cue[2]).map((x, i) => ({ ...x, at: at[i] ?? cue[0] })), gone = list.map((x) => taken.some(([a, b]) => x.at >= a - 0.03 && x.at < b - 0.02)); if (!gone.includes(true)) return cue;
-  const first = gone.indexOf(true), last = gone.lastIndexOf(true), head = list.slice(0, first), tail = list.slice(last + 1), left = tail.length > head.length ? tail : head; if (left.length < 3) return null;
+  const first = gone.indexOf(true), last = gone.lastIndexOf(true), head = list.slice(0, first), tail = list.slice(last + 1), left = tail.length > head.length ? tail : head; if (left.length < 3 && !/^welcome$/i.test(left[0]?.w)) return null; // "Welcome to" stays, under the name of the place
   return [left === head ? cue[0] : left[0].at, left === head ? r2(Math.max(cue[0] + 0.3, list[first].at - 0.05)) : cue[1], left.map((x) => (x.strong ? `*${x.w}*` : x.w)).join(" "), left.map((x) => x.at).join(" ")];
 }
 const lines = new WeakMap();

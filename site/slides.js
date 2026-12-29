@@ -1,5 +1,5 @@
 // Carousel and story slides: what goes on each, how it is laid out, and checks on what Claude writes.
-import { strayNumbers } from "./plan.js";
+import { thousands } from "./numbers.js"; import { strayNumbers } from "./plan.js";
 export const LAYOUTS = { cover: "Full photo", photo: "Photo and words", text: "Words only", list: "List of facts", cta: "Call to action" };
 export const GOALS = { enquire: ["Get enquiries", "Make a buyer or seller want to message the agent."], teach: ["Teach something", "Give one useful thing people will save or share."], trust: ["Build trust", "Show how the agent works, honestly."], stand: ["Stand out", "Take a clear, fair point of view."] };
 const s = (layout, kicker, head, body = "", rows = []) => ({ layout, kicker, head, body, rows });
@@ -53,6 +53,7 @@ export function checkSlides(raw, { clips, source, count, format }) {
     const stray = strayNumbers([out.kicker.replace(/^(tip|step|reason|no\.?)\s*\d+$/i, ""), out.head, out.body, ...rows.flat()].join(" "), `${source} ${all.length} ${all.length - 1} ${all.length - 2}`); if (stray.length) problems.push(`Slide ${i + 1}: check "${stray.join(", ")}". It isn't in your topic or facts.`); return out;
   }).filter((x) => x.head || x.body || x.rows.length);
   const kept = slides.length > max ? [...slides.slice(0, max - 1), slides.at(-1)] : slides; if (kept.length && kept.length < (format === "story" ? 3 : 4)) problems.push(`tinybiscotti only had enough for ${kept.length} slides. Add more facts for a longer post.`);
+  for (const x of kept) { for (const k of ["kicker", "head", "body"]) x[k] = thousands(x[k]); x.rows = x.rows.map((r) => r.map(thousands)); }
   return { slides: kept, problems };
 }
 

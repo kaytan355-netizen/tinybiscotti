@@ -38,6 +38,13 @@ export function frameFor(spots, mw, mh, { w: W, h: H }, whole = false) {
 export function captionSpot(y, face, half = 0.06, low = 0.74) {
   if (!face || y - half > face.chin || y + half < face.top) return y; const under = face.chin + half + 0.01; if (under <= low) return +under.toFixed(3); const over = face.top - half - 0.02; return over > 0.42 ? +over.toFixed(3) : low;
 }
+/** One height for every caption in a video, so they don't jump about: off faces first, then away from effects, then off hands and body. `heads` holds { top, chin } or nothing for each scene. */
+export function oneSpot(scenes, heads, usual = 0.68, half = 0.07) {
+  const has = scenes.map((s, i) => [s, heads[i]]).filter(([s]) => s.layout !== "top" && s.layers?.some((l) => l.role === "caption")), cost = (y) => has.reduce((n, [s, h]) => {
+    if (h) { const tall = h.chin - h.top; if (y + half > h.top && y - half < h.chin) n += 10 * s.dur; else if (y > h.chin) n += (y - half < h.chin + tall * 2.5 ? 1.5 : 0.5) * s.dur; }
+    for (const l of s.layers) if (l.role !== "caption" && Math.abs((l.y ?? 0.2) - y) < 0.17) n += 3 * Math.max(0, (l.until ?? s.dur) - (l.delay || 0)); return n; }, 0);
+  let best = usual, least = cost(usual); for (let y = 0.3; y <= 0.741; y += 0.02) { const c = cost(y) + Math.abs(y - usual) * 0.5; if (c < least - 0.01) { least = c; best = y; } } return +best.toFixed(2);
+}
 /** True when filling the frame would cut away more than a fifth of a video. It is shown whole instead, so nobody is lost and nothing is enlarged for no reason. */
 export const tooTight = (m, f) => !!(m?.kind === "video" && m.w && m.h && f && Math.min(m.w / m.h / (f.w / f.h), (f.w / f.h) / (m.w / m.h)) < 0.8);
 /** How far the picture slid between two small grey pictures, and how different they still are afterwards. */

@@ -1,7 +1,7 @@
 // Keeps the presenter in shot and the captions off their face. It looks at a few frames of each clip on this device; no footage is sent anywhere.
 import { loadMedia } from "./player.js"; import { loadCutout, personAt } from "./cutout.js"; import { FORMATS } from "./data.js";
-import { frameFor, captionSpot, tooTight } from "./moves.js";
-const seen = new Map();
+import { frameFor, captionSpot, oneSpot, tooTight } from "./moves.js";
+const seen = new Map(), heads = new WeakMap();
 /** When a person is in the picture, for a clip already looked at. */
 export const peopleSeen = (id) => seen.get(id)?.spots.map((p) => p.t);
 /** Where the head is in each clip, now and then: [{ t, x, top, chin }], as parts of the picture. Clips already looked at are quick. */
@@ -20,6 +20,15 @@ export function framePeople(scenes, format) {
     const film = s.cover && s.media?.kind === "video" && seen.get(s.media.id), there = film && film.spots.filter((p) => p.t >= (s.start || 0) - 0.2 && p.t <= (s.start || 0) + s.dur + 0.2).length; if (there) delete s.cover; // never swap out a shot the presenter is in
     const look = s.media?.kind === "video" && !s.cover && seen.get(s.media.id); if (!look) continue; const from = s.start || 0, spots = look.spots.filter((p) => p.t >= from - look.step / 2 && p.t <= from + s.dur + look.step / 2), size = look.spots[0], tight = !s.fit && size && tooTight({ kind: "video", w: size.w, h: size.h }, FORMATS[format]); if (tight) { s.fit = "whole"; s.soft = true; } const f = frameFor(spots, size?.w, size?.h, FORMATS[format], s.fit === "whole"); if (!f) continue;
     if (s.focusX === undefined && s.fit !== "whole") s.focusX = last && last.id === s.media.id && Math.abs(last.x - f.focusX) < 0.08 ? last.x : f.focusX; last = { id: s.media.id, x: s.focusX ?? 0.5 };
-    if (s.layout !== "top") for (const l of s.layers || []) if (l.role === "caption") l.y = captionSpot(l.y, f);
+    heads.set(s, { ...f, spots, size, step: look.step }); if (s.layout === "top") continue; for (const l of s.layers || []) if (l.role === "caption") l.y = captionSpot(l.y, f);
   } return scenes;
+}
+/** Moves a typed label, such as a room's name, off the presenter: above their head if there is space, else to the emptier side. */
+function besideHead(l, s, { spots, size, step }, F) {
+  const a = (s.start || 0) + (l.delay || 0) - step, b = (s.start || 0) + (l.until ?? s.dur) + step, near = spots.filter((p) => p.t >= a && p.t <= b), f = frameFor(near, size.w, size.h, F, s.fit === "whole"); if (!f) return;
+  if (f.top >= 0.3) { l.x = 0.5; l.y = +(f.top - 0.07).toFixed(3); return; } const wide = size.w * (s.fit === "whole" ? Math.min : Math.max)(F.w / size.w, F.h / size.h), x = near.reduce((n, p) => n + p.x, 0) / near.length, at = (x * wide - (wide - F.w) * (s.fit === "whole" ? 0.5 : s.focusX ?? 0.5)) / F.w; l.x = at > 0.5 ? 0.24 : 0.76;
+}
+/** Gives the captions one fixed place for the whole video. They only move for a shot where that would cover a face. Labels are moved off faces too. */
+export function steadyCaptions(scenes, format) {
+  if (format !== "reel") return scenes; const f = scenes.map((s) => heads.get(s)), y = oneSpot(scenes, f); scenes.forEach((s, i) => { if (s.layout !== "top") for (const l of s.layers || []) if (l.role === "typed" && f[i] && !l.arrow && l.by !== "hand") besideHead(l, s, f[i], FORMATS[format]); else if (l.role === "caption" && l.by !== "hand") l.y = captionSpot(y, f[i], 0.07); }); return scenes;
 }

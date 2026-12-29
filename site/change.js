@@ -1,6 +1,6 @@
 // Changes asked for in plain words. Claude answers with a list of small steps; each one is checked here and applied to a copy,
 // so a bad answer can never damage the project. All times are seconds in the video as it was when the change was asked for.
-import { FORMATS, STYLES, FONTS, ROLE_SIZE } from "./data.js";
+import { inThousands } from "./numbers.js"; import { FORMATS, STYLES, FONTS, ROLE_SIZE } from "./data.js";
 import { draw, total, loadFonts } from "./engine.js";
 import { loadMedia } from "./player.js";
 import { assistant } from "./assist.js";
@@ -126,5 +126,5 @@ export function applyChanges(raw, p, { uid, ask = "", brand = null, endCard = nu
   for (const c of of("order")) { const part = q.scenes.filter((s) => s._o === c.scene), rest = q.scenes.filter((s) => s._o !== c.scene); if (!part.length || !rest.length) continue; const to = c.before == null ? rest.length : rest.findIndex((s) => s._o === c.before); if (to < 0) continue; rest.splice(to, 0, ...part); q.scenes = rest; done.push(`Moved scene ${c.scene}`); }
   for (const c of of("music")) if (q.music && c.volume !== undefined) { q.music.volume = num(c.volume, 0, 1, q.music.volume); done.push("Changed the music volume"); } else problems.push("There is no music track to change. Add one in the Clip tab.");
   if (of("endcard").length) { if (brand?.name && endCard) { q.scenes = [...q.scenes.filter((s) => !s.end), endCard(brand)]; done.push("Added your end card"); } else problems.push("Add your details in My brand to get an end card."); }
-  q.scenes.forEach((s) => delete s._o); return { project: q, done, problems: [...new Set(problems)] };
+  q.scenes.forEach((s) => delete s._o); inThousands(q.scenes); return { project: q, done, problems: [...new Set(problems)] };
 }
