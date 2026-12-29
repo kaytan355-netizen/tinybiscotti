@@ -16,15 +16,23 @@ It is a claude.ai artifact, "My studio", made of plain JavaScript modules in `si
 - `slides.js` slide layouts, looks, checks and zip. `maker.js` the carousel and story designer. `remind.js` reminders. `change.js` turns a plain-words request into checked steps on a copy of the project. `planner.js` the content plan page, with its topics and checks in `ideas.js`. `motion.js` holds what lands with the voice (word-by-word captions, stretched titles, picture numbers, drawings, photos across the top, typed labels, stacked lines); every moment is placed by finding the exact words in the captions, so nothing shows that wasn't said, and a photo must be one the agent added. It is used by the Presenter tour and Room by room edits in `plan.js`. `cutout.js` and `person/` put words behind a person, on the device.
 - `results.js` compares versions. `hooks.js` hook vault. `data.js` formats, fonts, looks and templates.
 
-- `preview.js` the moving samples of each editing style in the AI tab. A new editing style needs a sample there.
+- `props.js` what appears around the presenter (photo wall, folder, map, circling photos, crayon word, star list, checklist, little window, black and white). Its items must be said, and its pictures come from the agent's own photos or stills of their own clips. `effects.js` the Add an effect list: a new effect goes there, never as another button in the panel.
+- `storyboard.js` the storyboard. A video is never made before the person has seen it, and they always get three, in different editing styles, kept in `project.versions`. `trio()` in `app.js` picks the styles.
+- `openers.js` first lines to say, for a home, teaching, or a day in the agent's life. Lines are our own words, with no numbers.
+- `preview.js` the moving samples of each editing style in the Edit tab. A new editing style needs a sample there.
 
 ## The editor
-One main button: "Edit my video" reads the speech first if it hasn't been read, then edits. It must show without scrolling at 1280 by 860. Things to check go at the top of the AI tab. Extra tools fold away below. Only the chosen or pointed-at sample moves, and none move when the device asks for less motion. Use the frontend-design and interaction-design skills when changing the editor.
+One main button: "Edit my video" reads the speech first if it hasn't been read, then edits. It must show without scrolling at 1280 by 860. Things to check go at the top of the Edit tab. Extra tools fold away below. Only the chosen or pointed-at sample moves, and none move when the device asks for less motion. Use the frontend-design and interaction-design skills when changing the editor.
 
 ## Test
 - `npm test` for the logic.
-- `NODE_PATH=$(npm root -g) node test/browser.mjs <clips folder> <screenshots folder>` for the video flow, `browser2.mjs` for the designer, calendar and reminders, `browser3.mjs` for motion, `browser4.mjs` for the content plan and splitting a talk into parts, `browser5.mjs` for changes asked for in words, `browser6.mjs` for the Presenter tour (add `<fonts folder or -> rooms` for Room by room). Run them at the same time. They need `talk.webm` (14s, with sound), `kitchen.webm` (6s), `person.png`, `house.jpg`, `presenter.webm` (14s, someone standing, with sound), `living.jpg` and `mall.jpg`. Reference videos agents send are for studying the style: never put them, or people in them, in this repo. Claude's answers are stand-ins, so it doesn't judge the writing.
+- `NODE_PATH=$(npm root -g) node test/browser.mjs <clips folder> <screenshots folder>` for the video flow, `browser2.mjs` for the designer, calendar and reminders, `browser3.mjs` for motion, `browser4.mjs` for the content plan and splitting a talk into parts, `browser5.mjs` for changes asked for in words, `browser6.mjs` for the Presenter tour (add `<fonts folder or -> rooms` for Room by room, or `show` for Show and tell, storyboards, effects and openers). Run them at the same time. They need `talk.webm` (14s, with sound), `kitchen.webm` (6s), `person.png`, `house.jpg`, `presenter.webm` (14s, someone standing, with sound), `living.jpg` and `mall.jpg`. Reference videos agents send are for studying the style: never put them, or people in them, in this repo. Claude's answers are stand-ins, so it doesn't judge the writing.
 
 ## Design direction
 Avoid what typical agent posts do: big SOLD stamps, pale text on busy photos, clashing colours, headshots and stickers over the room. The photo leads; status is a small tag; colours come from the photo or a white page.
 What works for agents: one named area or kind of owner, one clear opinion, one real question, one home shown properly. The planner never suggests award posters or income claims.
+
+## How the owner wants work done
+- Keep the studio easy: one obvious next step on each screen, and extras folded away. If something is added, look for something to fold or remove.
+- When making any reel or video, show a storyboard first. Then always make three, in different styles or templates, to choose from.
+- Use HyperFrames (`npx hyperframes`), ffmpeg and yt-dlp when working on My studio: HyperFrames to compose and render demo videos, ffmpeg to inspect and convert, yt-dlp to fetch a reference the owner links to, for study only. They are working tools: install them outside this repo, and never ship downloaded footage.

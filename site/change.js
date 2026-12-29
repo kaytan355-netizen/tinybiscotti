@@ -4,6 +4,7 @@ import { FORMATS, STYLES, FONTS, ROLE_SIZE } from "./data.js";
 import { draw, total, loadFonts } from "./engine.js";
 import { loadMedia } from "./player.js";
 import { assistant } from "./assist.js";
+import { PROPS } from "./props.js";
 import { momentLayers, starCues, findSaid, SHOWS } from "./motion.js";
 import { linesOf, clipsOf, strayNumbers } from "./plan.js";
 export const ELEVATE = "Elevate this finished video. Keep its message, its sound and its order. Give it a stronger first 3 seconds, a few well-timed titles and moves where they help, and cut only what is clearly dead time.";
@@ -39,7 +40,7 @@ export async function gatherLook(p, onStep, signal) {
     const c = document.createElement("canvas"); c.width = Math.round(w * k); c.height = Math.round(h * k); const g = c.getContext("2d"); g.scale(k, k); draw(g, p, x.s, Math.max(0.01, t - x.a), el); const b = await new Promise((ok) => c.toBlob(ok, "image/jpeg", 0.8)); if (b) { images.push(b); times.push(t); }
   }
   for (const el of els.values()) if (el?.play) { el.removeAttribute("src"); el.load(); }
-  return { images, times, facts: p.facts || "", lines: spokenAt(p), outline: outline(p), length: len, clips: clipsOf(p), pictures: clipsOf(p).filter((c) => c.media.kind === "image") };
+  return { images, times, facts: p.facts || "", lines: spokenAt(p), outline: outline(p), length: len, clips: clipsOf(p), pictures: clipsOf(p) };
 }
 
 /** Applies Claude's steps to a copy. Returns { project, done, problems }. */
@@ -70,7 +71,7 @@ export function applyChanges(raw, p, { uid, ask = "", brand = null, endCard = nu
   }
   for (const c of of("moment")) {
     if (!SHOWS.includes(c.show) || typeof c.say !== "string") continue; const x = caps.find(({ s, l }) => { const h = l.cues && findSaid(l.cues, c.say); return h && h.at >= (s.start || 0) - 0.05 && h.at < (s.start || 0) + s.dur - 0.3; }); if (!x) { problems.push(`"${str(c.say, 40)}" isn't something you say, so nothing was shown for it.`); continue; }
-    check([c.text, ...(Array.isArray(c.lines) ? c.lines : []).map((l) => l?.text)].filter((v) => typeof v === "string").join(" ")); const m = momentLayers([c], x.l.cues, { start: x.s.start || 0, dur: x.s.dur, clips: clipsOf(p), uid }); problems.push(...m.problems); if (!m.layers.length) continue; const n = m.layers[0]; for (const o of x.s.layers) if (n.y < 0.3 && o.y < 0.3 && o.anim !== "words" && (o.until ?? x.s.dur) > n.delay && (o.delay || 0) < n.delay) o.until = n.delay; x.s.layers.push(n); if (m.skip.length && x.l.look === "kinetic") (x.l.skip ??= []).push(...m.skip); done.push(`${{ title: "Big title", number: "Picture number", sketch: "Drawing", photo: "Photo across the top", object: "Picture", label: "Typed label", stack: "Stacked lines" }[c.show]} on "${str(c.say, 40)}"`);
+    check([c.text, c.title, c.big, ...[c.lines, c.items].flatMap((v) => (Array.isArray(v) ? v : [])).map((l) => l?.text)].filter((v) => typeof v === "string").join(" ")); const m = momentLayers([c], x.l.cues, { start: x.s.start || 0, dur: x.s.dur, clips: clipsOf(p), uid }); problems.push(...m.problems); if (!m.layers.length) continue; const n = m.layers[0]; for (const o of x.s.layers) if (n.y < 0.3 && o.y < 0.3 && o.anim !== "words" && (o.until ?? x.s.dur) > n.delay && (o.delay || 0) < n.delay) o.until = n.delay; x.s.layers.push(n); if (m.skip.length && x.l.look === "kinetic") (x.l.skip ??= []).push(...m.skip); done.push(`${{ title: "Big title", number: "Picture number", sketch: "Drawing", photo: "Photo across the top", object: "Picture", label: "Typed label", stack: "Stacked lines" }[c.show] || PROPS[c.show][0]} on "${str(c.say, 40)}"`);
   }
   for (const c of of("scene")) {
     const s = q.scenes[c.scene - 1]; if (!s) { problems.push("One step was about a scene that isn't there, so it was skipped."); continue; } const was = JSON.stringify(s);

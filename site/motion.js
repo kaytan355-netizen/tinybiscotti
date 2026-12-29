@@ -1,10 +1,11 @@
 // Words and pictures that move with the voice. Everything is placed by finding the exact words that were said, so nothing shows that wasn't.
+import { propLayer, picFrom } from "./props.js";
 const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v)), ease = (v) => 1 - (1 - clamp(v)) ** 3, back = (v) => 1 + 2.2 * (v - 1) ** 3 + 1.2 * (v - 1) ** 2;
 const NUM = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10 };
 const tokens = (t) => String(t || "").split(/\s+/).filter(Boolean), plain = (t) => t.toLowerCase().replace(/[’‘]/g, "'").replace(/(\d),(?=\d{3})/g, "$1").replace(/[^\p{L}\p{N}'.]/gu, "").replace(/^[.']+|[.']+$/g, ""), same = (a, b) => a === b || String(NUM[a] ?? a) === String(NUM[b] ?? b);
-const clean = (t, n) => String(t ?? "").replace(/[*~\n]/g, " ").replace(/\s+/g, " ").trim().slice(0, n), PLACES = { left: [0.25, 0.42], right: [0.75, 0.42], top: [0.5, 0.2], middle: [0.5, 0.55] };
+export const clean = (t, n) => String(t ?? "").replace(/[*~\n]/g, " ").replace(/\s+/g, " ").trim().slice(0, n), PLACES = { left: [0.25, 0.42], right: [0.75, 0.42], top: [0.5, 0.2], middle: [0.5, 0.55] };
 export const unstar = (t) => String(t || "").replace(/\*/g, "");
-export const SHOWS = ["title", "number", "sketch", "photo", "object", "label", "stack"], ON_TOP = ["title", "fill", "band", "stack"];
+export const SHOWS = ["title", "number", "sketch", "photo", "object", "label", "stack", "wall", "folder", "map", "orbit", "pick", "crayon", "spark", "points", "ticks", "window", "mono"], ON_TOP = ["title", "fill", "band", "stack", "wall", "folder", "map", "pick", "crayon", "spark", "points", "ticks", "window"];
 
 /** When each word of a caption starts. Uses the times from the speech tool, or shares the line out by length if the words were edited. */
 export function wordTimes([a, b, text, w]) {
@@ -33,18 +34,19 @@ export const showNumber = (t) => { const [a, ...r] = tokens(t); return [NUM[plai
 export function momentLayers(moments, cues, { start, dur, clips, uid }) {
   const layers = [], skip = [], problems = []; let side = 0;
   for (const m of moments) {
-    const hit = findSaid(cues, m.say); if (!hit || hit.at < start - 0.05 || hit.at > start + dur - 0.3) continue; const at = Math.max(0, +(hit.at - start).toFixed(2)), media = m.clip && clips.find((c) => c.id === m.clip)?.media, base = { id: uid(), text: "", x: 0.5, align: "center", anim: "rise", delay: at };
+    const hit = findSaid(cues, m.say); if (!hit || hit.at < start - 0.05 || hit.at > start + dur - 0.3) continue; const at = Math.max(0, +(hit.at - start).toFixed(2)), media = picFrom(m.clip, clips), base = { id: uid(), text: "", x: 0.5, align: "center", anim: "rise", delay: at };
     const hold = (least) => { const u = +Math.max(at + least, hit.end - start + 0.9).toFixed(2); return u < dur - 0.15 ? { until: u } : {}; };
     if (m.show === "title") { layers.push({ ...base, role: "title", text: hit.text, y: 0.2, behind: true, clear: true, ...hold(2) }); skip.push([hit.at, hit.end]); }
-    if (m.show === "number") { const text = showNumber(hit.text); if (!/\d/.test(text)) { problems.push(`"${m.say}" has no number in it, so it wasn't shown as one.`); continue; } layers.push({ ...base, role: "fill", text, y: 0.22, behind: true, clear: true, pics: media?.kind === "image" ? [media] : [], ...hold(2.2) }); skip.push([hit.at, hit.end]); }
+    if (m.show === "number") { const text = showNumber(hit.text); if (!/\d/.test(text)) { problems.push(`"${m.say}" has no number in it, so it wasn't shown as one.`); continue; } layers.push({ ...base, role: "fill", text, y: 0.22, behind: true, clear: true, pics: media ? [media] : [], ...hold(2.2) }); skip.push([hit.at, hit.end]); }
     if (m.show === "sketch") { if (!SKETCH[m.what]) continue; const n = clamp(parseInt(showNumber(hit.text)) || 1, 1, 8); layers.push({ ...base, role: "sketch", what: m.what, many: n, x: n > 1 ? 0.5 : side++ % 2 ? 0.22 : 0.78, y: n > 1 ? 0.8 : 0.56, behind: true, ...hold(2.2) }); }
-    if (m.show === "photo" || m.show === "object") { if (media?.kind !== "image") { problems.push(`There's no photo to show for "${m.say}". Add one, or leave it out.`); continue; } layers.push(m.show === "photo" && !media.alpha ? { ...base, role: "band", text: "", y: 0.18, pics: [media], ...hold(1.4) } : { ...base, role: "float", pics: [media], ...(m.show === "photo" ? { y: 0.2 } : { x: side++ % 2 ? 0.24 : 0.76, y: 0.56, scale: 1.3, behind: true }), ...hold(1.6) }); }
+    if (m.show === "photo" || m.show === "object") { if (!media) { problems.push(`There's no photo to show for "${m.say}". Add one, or leave it out.`); continue; } layers.push(m.show === "photo" && !media.alpha ? { ...base, role: "band", text: "", y: 0.18, pics: [media], ...hold(1.4) } : { ...base, role: "float", pics: [media], ...(m.show === "photo" ? { y: 0.2 } : { x: side++ % 2 ? 0.24 : 0.76, y: 0.56, scale: 1.3, behind: true }), ...hold(1.6) }); }
   }
   for (const m of moments) { // names typed on beside the thing, and lines of mixed lettering
     if (!["label", "stack"].includes(m.show)) continue; const hit = findSaid(cues, m.say); if (!hit || hit.at < start - 0.05 || hit.at > start + dur - 0.3) continue; const at = Math.max(0, +(hit.at - start).toFixed(2)), base = { id: uid(), align: "center", anim: "rise", delay: at };
     if (m.show === "label") { const own = clean(m.text, 40), to = Array.isArray(m.arrow) && m.arrow.length === 2 && m.arrow.every((v) => Number.isFinite(+v)) ? m.arrow.map((v) => clamp(+v, 0.05, 0.95)) : null, spot = to && ["left", "right"].includes(m.place) ? (to[0] < 0.5 ? "left" : "right") : m.place, [x, y] = PLACES[spot] || PLACES[["right", "left"][side++ % 2]], u = Math.max(at + 1.8, hit.end - start + 1); layers.push({ ...base, role: "typed", text: own || hit.text.toLowerCase(), x, y, tone: layers.length + Math.round(hit.at), ...(to ? { arrow: true, tx: to[0], ty: to[1] } : {}), ...(u < dur - 0.15 ? { until: +u.toFixed(2) } : {}) }); if (!own) skip.push([hit.at, hit.end]); }
     if (m.show === "stack") { const text = (Array.isArray(m.lines) ? m.lines : []).map((l) => [clean(l?.text, 34), l?.look]).filter(([t]) => t).slice(0, 4).map(([t, k]) => (k === "big" ? `*${t}*` : k === "script" ? `~${t}~` : t)).join("\n"); if (!text) continue; const n = text.split("\n").length, u = at + n * 0.5 + 1.8; layers.push({ ...base, role: "stack", text, x: 0.5, y: 0.24, behind: true, clear: true, ...(u < dur - 0.15 ? { until: +u.toFixed(2) } : {}) }); if (plain(text.replace(/\s/g, "")).includes(plain(hit.text.replace(/\s/g, "")))) skip.push([hit.at, hit.end]); }
   }
+  for (const m of moments) if (SHOWS.indexOf(m.show) > 6) { const r = propLayer(m, { cues, start, dur, clips, uid }); if (r?.problem) problems.push(r.problem); if (r?.layer) { layers.push(r.layer); if (r.skip) skip.push(r.skip); } }
   const top = layers.filter((l) => ON_TOP.includes(l.role) || (l.role === "float" && l.y < 0.3)).sort((a, b) => a.delay - b.delay); top.forEach((l, i) => { const n = top[i + 1]; if (n && (l.until ?? dur) > n.delay) l.until = Math.max(l.delay + 0.3, n.delay); });
   return { layers, skip, problems };
 }
@@ -76,10 +78,10 @@ function sketchOne(ctx, what, x, y, size, k, wobble) { // drawn on, line by line
 }
 /** Finds room for big words over the presenter's head. With no room, they go lower down at a smaller size. Returns [top, scale]. */
 export function clearHead(top, h, head, H, over = 0.1) { if (head == null || top + h <= head + h * over) return [top, 1]; const room = head + h * over - H * 0.075; return room >= h * 0.5 ? [Math.max(H * 0.075, head + h * over - h), Math.min(1, room / h)] : [H * 0.47, 0.6]; }
-const tones = (st) => [st.accent.toLowerCase() === st.text.toLowerCase() ? "#f7e36a" : st.accent, st.accent2 || "#a5f3dc", st.accent3 || "#f3bdec"];
+export const tones = (st) => [st.accent.toLowerCase() === st.text.toLowerCase() ? "#f7e36a" : st.accent, st.accent2 || "#a5f3dc", st.accent3 || "#f3bdec"];
 /** Coloured letters with a dark edge below, so they read on any footage. */
-function slab(ctx, t, x, y, s, colour) { ctx.save(); ctx.shadowColor = "rgba(0,0,0,.35)"; ctx.shadowBlur = s * 0.25; ctx.fillStyle = "rgba(38,30,30,.92)"; ctx.fillText(t, x + s * 0.045, y + s * 0.05); ctx.shadowColor = "transparent"; ctx.fillText(t, x + s * 0.022, y + s * 0.025); ctx.fillStyle = colour; ctx.fillText(t, x, y); ctx.restore(); }
-let sheet = null; const HEAVY = (st) => `${st.italic ? "italic " : ""}${Math.max(st.headWeight, 700)}`, fam = (f) => `"${f}", "Noto Sans SC", sans-serif`;
+export function slab(ctx, t, x, y, s, colour) { ctx.save(); ctx.shadowColor = "rgba(0,0,0,.35)"; ctx.shadowBlur = s * 0.25; ctx.fillStyle = "rgba(38,30,30,.92)"; ctx.fillText(t, x + s * 0.045, y + s * 0.05); ctx.shadowColor = "transparent"; ctx.fillText(t, x + s * 0.022, y + s * 0.025); ctx.fillStyle = colour; ctx.fillText(t, x, y); ctx.restore(); }
+let sheet = null; export const HEAVY = (st) => `${st.italic ? "italic " : ""}${Math.max(st.headWeight, 700)}`; export const fam = (f) => `"${f}", "Noto Sans SC", sans-serif`;
 
 export const MOVES_FX = {
   /** Captions that arrive one word at a time, with stressed words bigger, in another colour and font. */

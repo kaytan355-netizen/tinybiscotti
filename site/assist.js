@@ -7,9 +7,9 @@ const SAY = { not_granted: "Claude wasn't allowed to help on this page. Reload t
 export const why = (e) => SAY[e?.code] || (e instanceof Error ? e.message : "Something went wrong reaching Claude. Try again.");
 
 /** One small still per clip, so Claude can see what the b-roll shows. */
-async function frame(m) {
-  const el = await loadMedia(m, m.kind === "video" ? Math.min((m.length || 2) / 2, 5) : 0), w = el?.videoWidth || el?.naturalWidth, h = el?.videoHeight || el?.naturalHeight; if (!w) return null;
-  const k = Math.min(1, 640 / Math.max(w, h)), c = document.createElement("canvas"); c.width = Math.round(w * k); c.height = Math.round(h * k); c.getContext("2d").drawImage(el, 0, 0, c.width, c.height);
+export async function frame(m, at = Math.min((m.length || 2) / 2, 5), size = 640) {
+  const el = await loadMedia(m, m.kind === "video" ? at : 0), w = el?.videoWidth || el?.naturalWidth, h = el?.videoHeight || el?.naturalHeight; if (!w) return null;
+  const k = Math.min(1, size / Math.max(w, h)), c = document.createElement("canvas"); c.width = Math.round(w * k); c.height = Math.round(h * k); c.getContext("2d").drawImage(el, 0, 0, c.width, c.height);
   if (el.play) { el.removeAttribute("src"); el.load(); }
   return new Promise((r) => c.toBlob(r, "image/jpeg", 0.8));
 }

@@ -1,10 +1,10 @@
 import test from "node:test"; import assert from "node:assert/strict";
-import { checkPlan, buildScenes, hookScene, endCard, strayNumbers, linesOf, clipsOf, missingDetails, EDITS } from "../site/plan.js";
+import { checkPlan, buildScenes, hookScene, endCard, strayNumbers, linesOf, clipsOf, missingDetails, editStyle } from "../site/plan.js";
 let k = 0; const uid = () => "u" + ++k;
 const voice = { id: "v", kind: "video", name: "talk.mp4", length: 20 }, broll = { id: "b", kind: "video", name: "kitchen.mp4", length: 5 };
 const cues = [[0.5, 2, "This home has two bedrooms"], [2.1, 4, "and a park view."], [6, 8, "Um, so"], [8.1, 10, "Call me to see it."]];
 const project = { scenes: [{ id: "s", media: voice, start: 0, dur: 20, layers: [{ role: "caption", clip: "v", cues }] }, { id: "t", media: broll, dur: 5, layers: [] }] };
-const ctx = () => ({ lines: linesOf(project), clips: clipsOf(project), style: EDITS[0], source: cues.map((c) => c[2]).join(" ") });
+const ctx = () => ({ lines: linesOf(project), clips: clipsOf(project), style: editStyle("clean-explainer-v1"), source: cues.map((c) => c[2]).join(" ") });
 
 test("made-up lines and clips never reach the edit", () => {
   const c = checkPlan({ scenes: [{ lines: [1, 99], cover: "C9" }, { clip: "C7", seconds: 3 }] }, ctx());
