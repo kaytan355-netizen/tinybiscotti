@@ -1,6 +1,6 @@
 // The storyboard: every version laid out shot by shot, so someone can see and change the plan before any video is made.
 import { thumb, loadFonts } from "./engine.js"; import { frame } from "./assist.js"; import { loadMedia } from "./player.js"; import { PROPS } from "./props.js"; import { effect } from "./effects.js";
-export const TRIO = { talk: ["presenter-v1", "rooms-v1", "show-v1"], quiet: ["clean-explainer-v1", "quick-tour-v1", "storyteller-v1"] };
+export const TRIO = { talk: ["show-v1", "presenter-v1", "rooms-v1"], quiet: ["clean-explainer-v1", "quick-tour-v1", "storyteller-v1"] };
 const picture = async (blob) => { const i = new Image(), u = URL.createObjectURL(blob); i.src = u; try { await i.decode(); return i; } catch { return null; } finally { setTimeout(() => URL.revokeObjectURL(u), 5000); } };
 const kept = new Map(), once = (key, make) => { if (!kept.has(key)) kept.set(key, make().catch(() => null)); return kept.get(key); };
 /** A picture of what a scene looks like part-way through. */
