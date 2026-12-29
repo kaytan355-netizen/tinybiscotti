@@ -17,7 +17,7 @@ export function describe(s) {
   return { words: brief(words, 64), shows: [...new Set(s.layers.map((l) => (PROPS[l.role] || effect(l.role))?.[0]).filter(Boolean))] };
 }
 /** Shows the storyboards. Resolves to { go: true }, { wish } to plan again, or null. */
-export function showStoryboards({ dlg, esc, versions, notes = [], wish = "", format }) {
+export function showStoryboards({ dlg, esc, versions, notes = [], wish = "", format, baked, ownCaps }) {
   return new Promise((ok) => {
     let answer = null; const long = (v) => v.scenes.reduce((n, s) => n + s.dur, 0);
     dlg.innerHTML = `<i class="sb-wide" hidden></i><h2>Your storyboard</h2><p class="note" style="margin-top:6px">${versions.length === 1 ? "Here's the plan." : `${["", "", "Two", "Three"][versions.length]} ways to tell it.`} Nothing is made until you say so.</p>
@@ -28,6 +28,6 @@ export function showStoryboards({ dlg, esc, versions, notes = [], wish = "", for
     dlg.showModal(); dlg.scrollTop = 0; dlg.onclose = () => { if (dlg.open) return; /* the progress box closing, not this */ dlg.onclose = null; ok(answer); };
     dlg.querySelector("#sb-go").onclick = () => { answer = { go: true }; dlg.close(); }; dlg.querySelector("#shut").onclick = () => dlg.close();
     const w = dlg.querySelector("#sb-wish"), again = () => { if (!w.value.trim()) return w.focus(); answer = { wish: w.value.trim() }; dlg.close(); }; dlg.querySelector("#sb-again").onclick = again; w.onkeydown = (e) => { if (e.key === "Enter") { e.preventDefault(); again(); } };
-    (async () => { for (const c of dlg.querySelectorAll("[data-f]")) { if (!c.isConnected || !dlg.open) return; const [n, i] = c.dataset.f.split(":"); await scenePicture(c, { format, style: versions[n].style }, versions[n].scenes[i]).catch((e) => console.error("Storyboard:", e)); } })();
+    (async () => { for (const c of dlg.querySelectorAll("[data-f]")) { if (!c.isConnected || !dlg.open) return; const [n, i] = c.dataset.f.split(":"); await scenePicture(c, { format, style: versions[n].style, baked, ownCaps }, versions[n].scenes[i]).catch((e) => console.error("Storyboard:", e)); } })();
   });
 }

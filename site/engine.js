@@ -1,7 +1,7 @@
 // Draws a project onto a canvas. The preview, the thumbnails and the exported file all use this.
 import { FORMATS, ROLE_SIZE, ONE_WEIGHT } from "./data.js";
 
-import { MOVES_FX, bandNow, smear, starWords } from "./motion.js"; import { photoPlace } from "./moves.js"; import { PROPS_FX, windowNow, windowSpot, monoNow } from "./props.js";
+import { MOVES_FX, bandNow, smear, starWords } from "./motion.js"; import { photoPlace } from "./moves.js"; import { takenOver, cuesLeft } from "./once.js"; import { coverBaked } from "./baked.js"; import { PROPS_FX, windowNow, windowSpot, monoNow } from "./props.js";
 const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v));
 const ease = (v) => 1 - (1 - clamp(v)) ** 3;
 export const total = (p) => p.scenes.reduce((n, s) => n + s.dur, 0);
@@ -96,6 +96,8 @@ export const placed = new WeakMap();
 export function draw(ctx, p, scene, t, media, opt = {}) {
   placed.delete(ctx.canvas);
   const { w: W, h: H } = FORMATS[p.format], st = p.style, boxes = [], u = Math.min(W, H), enter = scene.enter || "cut", inT = opt.still ? 1 : clamp(t / (ENTER[enter] || 0.3)), moving = opt.prev && inT < 1 && !opt.still;
+  // Words show once: an effect takes its words from the caption, and a video that came with captions keeps only one set.
+  const taken = takenOver(scene), film = scene.cover?.media || scene.media, spot = film?.kind === "video" && p.baked?.[film.id] || null, theirs = !!(p.baked?.[scene.media?.id] && !scene.cover && p.ownCaps !== "studio"), say = (scene.start || 0) + t, wipe = !spot ? 0 : !theirs ? 1 : taken.reduce((n, [a, b]) => Math.max(n, Math.min(clamp((say - a + 0.32) / 0.12), clamp((b + 0.22 - say) / 0.12))), 0);
   ctx.save();
   if (moving && enter === "slide") { const e = ease(inT); ctx.drawImage(opt.prev, -W * e, 0, W, H); ctx.translate(W * (1 - e), 0); }
   if (moving && enter === "push") { const e = ease(inT); ctx.drawImage(opt.prev, 0, -H * e, W, H); ctx.translate(0, H * (1 - e)); }
@@ -112,7 +114,7 @@ export function draw(ctx, p, scene, t, media, opt = {}) {
     if (enter === "zoom") k *= 1 + 0.18 * (1 - ease(inT));
     const px = scene.focusX ?? 0.5, py = scene.focusY ?? 0.5 - 0.3 * band - 0.24 * win; place = photoPlace(scene, t, [RX, RY, RW, RH], mw, mh, k, py, px); placed.set(ctx.canvas, place);
     for (const z of scene.zooms || []) { const e = Math.min(ease((t - z.at) / 0.35), ease((z.at + z.dur - t) / 0.35)); if (e <= 0) continue; const f = 1 + (z.k - 1) * e, cx = RX + RW * z.x, cy = RY + RH * z.y; place = [cx + (place[0] - cx) * f, cy + (place[1] - cy) * f, place[2] * f, place[3] * f]; }
-    ctx.save(); ctx.beginPath(); ctx.rect(RX, RY, RW, RH); ctx.clip(); if (scene.soft && scene.fit === "whole") softFill(ctx, media, mw, mh, RX, RY, RW, RH); ctx.drawImage(media, ...place); if (!opt.person) tone();
+    ctx.save(); ctx.beginPath(); ctx.rect(RX, RY, RW, RH); ctx.clip(); if (scene.soft && scene.fit === "whole") softFill(ctx, media, mw, mh, RX, RY, RW, RH); ctx.drawImage(media, ...place); if (wipe) coverBaked(ctx, media, place, spot, wipe); if (!opt.person) tone();
     if (scene.dim) { ctx.fillStyle = `rgba(15,8,10,${scene.dim})`; ctx.fillRect(RX, RY, RW, RH); }
     if (scene.shade) { const g = ctx.createLinearGradient(0, H * 0.3, 0, H); g.addColorStop(0, "rgba(15,8,10,0)"); g.addColorStop(0.6, "rgba(15,8,10,.72)"); g.addColorStop(1, "rgba(15,8,10,.86)"); ctx.fillStyle = g; ctx.fillRect(0, 0, W, H); }
     ctx.restore();
@@ -124,8 +126,8 @@ export function draw(ctx, p, scene, t, media, opt = {}) {
   const measure = (fit) => {
     const items = [];
     for (const l of scene.layers) {
-      if (FX[l.role] || kinetic(l) || off(l)) continue; let text = l.text, a = 1, dy = 0, cue = null; const age = opt.still ? 99 : t - (l.delay || 0);
-      if (l.anim === "words" && timed(scene, l)) { const at = (scene.start || 0) + t; text = spoken(l.cues, at); if (l.role !== "caption") text = text.replace(/\*/g, ""); cue = l.cues.findLast((c) => c[0] <= at + 0.02); }
+      if (FX[l.role] || kinetic(l) || off(l) || (theirs && timed(scene, l))) continue; let text = l.text, a = 1, dy = 0, cue = null; const age = opt.still ? 99 : t - (l.delay || 0);
+      if (l.anim === "words" && timed(scene, l)) { const at = (scene.start || 0) + t; const left = l.role === "caption" ? cuesLeft(l, taken) : l.cues; text = spoken(left, at); if (l.role !== "caption") text = text.replace(/\*/g, ""); cue = left.findLast((c) => c[0] <= at + 0.02); }
       else if (l.anim === "words") { const c = captionChunks(text.replace(/\*/g, "")), i = Math.min(c.length - 1, Math.floor((t / scene.dur) * c.length)); text = c[i] || ""; cue = [(i * scene.dur) / c.length, ((i + 1) * scene.dur) / c.length]; }
       else if (l.anim === "count") { text = countUp(text, age / 1.1); a = ease(age / 0.3); }
       else if (l.anim !== "none" && l.anim !== "pop" && l.role !== "rows" && !opt.still) { const e = ease(age / 0.45); a = e; dy = l.anim === "rise" ? (1 - e) * 46 : 0; }
@@ -170,12 +172,12 @@ export function draw(ctx, p, scene, t, media, opt = {}) {
     if (l.tag && l.align !== "center") ctx.translate(-size * 0.55, 0); plain(); ctx.globalAlpha = 1; boxes.push({ id: l.id, mid: mid / H, x: left - 24, y: top - 16, w: tw + 48, h: h + 32 });
   };
   const person = opt.person && place;
-  const drawFx = (l, half) => { if (off(l)) return; let cue = null, end = 0; const now = (timed(scene, l) ? scene.start || 0 : 0) + t;
-    if (kinetic(l)) { if (timed(scene, l)) { const i = l.cues.findLastIndex((c) => c[0] <= now + 0.06); end = i < 0 ? 0 : Math.min(l.cues[i][1] + 0.5, l.cues[i + 1]?.[0] ?? Infinity); cue = now < end ? l.cues[i] : null; } else { const c = captionChunks(l.text), each = scene.dur / c.length, i = Math.min(c.length - 1, Math.floor(t / each)); cue = [i * each, i * each + each * 0.8, c[i] || ""]; end = (i + 1) * each; } if (!cue) return; }
+  const drawFx = (l, half) => { if (off(l) || (theirs && kinetic(l) && timed(scene, l))) return; let cue = null, end = 0; const now = (timed(scene, l) ? scene.start || 0 : 0) + t;
+    if (kinetic(l)) { if (timed(scene, l)) { const left = cuesLeft(l, taken), i = left.findLastIndex((c) => c[0] <= now + 0.06); end = i < 0 ? 0 : Math.min(left[i][1] + 0.5, left[i + 1]?.[0] ?? Infinity); cue = now < end ? left[i] : null; } else { const c = captionChunks(l.text), each = scene.dur / c.length, i = Math.min(c.length - 1, Math.floor(t / each)); cue = [i * each, i * each + each * 0.8, c[i] || ""]; end = (i + 1) * each; } if (!cue) return; }
     const age = opt.still ? 99 : t - (l.delay || 0); if (age < 0) return; ctx.save(); const b = (kinetic(l) ? FX.kinetic : FX[l.role])({ ctx, W, H, u, p, st, l, age, t, cue, now, end, scene, media, card: cover, half, count: countUp, place, head: l.clear && l.behind && person ? place[1] + (opt.person.head ?? 1) * place[3] : null, left: l.until ? l.until - t : 9, dur: scene.dur, still: opt.still, ink: ink(l), shadow, plain, pic: (i) => opt.pic?.(l, i) }); ctx.restore(); if (b) boxes.push({ id: l.id, mid: l.y, x: b[0] - 16, y: b[1] - 16, w: b[2] + 32, h: b[3] + 32 }); };
   const one = (l, half) => { if (win > 0.25 && l.role !== "window") return; if (FX[l.role] || kinetic(l)) return drawFx(l, half); const it = items.find((x) => x.l === l); if (it) drawWords(it); };
   for (const l of scene.layers) if (l.behind && person) one(l, "back");
-  if (person) { ctx.save(); ctx.beginPath(); ctx.rect(RX, RY, RW, RH); ctx.clip(); ctx.drawImage(opt.person, ...place); tone(); ctx.restore(); }
+  if (person) { ctx.save(); ctx.beginPath(); ctx.rect(RX, RY, RW, RH); ctx.clip(); ctx.drawImage(opt.person, ...place); if (wipe) coverBaked(ctx, media, place, spot, wipe, opt.person); tone(); ctx.restore(); }
   for (const l of [...scene.layers].sort((a, b) => (a.role === "caption") - (b.role === "caption"))) { const round = l.behind && person && ["orbit", "map"].includes(l.role); if (!(l.behind && person) || round) one(l, round ? "front" : null); }
   if (enter === "fade" && inT < 1) { ctx.fillStyle = `rgba(0,0,0,${1 - ease(inT)})`; ctx.fillRect(0, 0, W, H); }
   if (moving && (enter === "whip" || enter === "rush")) { // the old picture blurs away, then the new one lands
