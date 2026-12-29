@@ -28,17 +28,19 @@ export class Player {
       old?.el?.pause?.(); const slot = { id: m.id, el: null }; this.els.set(key, slot);
       jobs.push(loadMedia(m, start).then((el) => { slot.el = el; el ? this.missing.delete(key) : this.missing.add(key); if (this.p === p && !this.playing) this.paint(); }));
     };
-    for (const s of p.scenes) if (s.media) need(s.id, s.media, s.start || 0);
+    for (const s of p.scenes) { if (s.media) need(s.id, s.media, s.start || 0); if (s.cover) need(s.id + ":b", s.cover.media, s.cover.start || 0); }
     if (p.music) need("music", p.music, 0);
     for (const [k, v] of this.els) if (!want.has(k)) { v.el?.pause?.(); this.els.delete(k); this.missing.delete(k); }
     await Promise.all([...jobs, loadFonts(p)]);
     if (this.p === p && !this.playing) this.paint();
   }
   el(key) { return this.els.get(key)?.el; }
+  /** What the viewer sees: b-roll if the scene has some, otherwise its own clip. */
+  view(s) { return (s.cover && this.el(s.id + ":b")) || this.el(s.id); }
   paint() {
     if (!this.p) return;
     const a = sceneAt(this.p, this.time), quiet = this.playing || this.recording;
-    this.boxes = draw(this.ctx, this.p, a.scene, a.t, this.el(a.scene.id), { guide: this.opt.guide && !this.recording, selected: quiet ? null : this.opt.selected, still: !quiet });
+    this.boxes = draw(this.ctx, this.p, a.scene, a.t, this.view(a.scene), { guide: this.opt.guide && !this.recording, selected: quiet ? null : this.opt.selected, still: !quiet });
     this.onTick?.(this.time, a);
   }
   seek(time) {
@@ -46,6 +48,8 @@ export class Player {
     const a = sceneAt(this.p, this.time), el = this.el(a.scene.id);
     this.paint();
     if (el?.play) { el.onseeked = () => { if (!this.playing) this.paint(); }; el.currentTime = (a.scene.start || 0) + a.t; }
+    const b = a.scene.cover && this.el(a.scene.id + ":b");
+    if (b?.play) { b.onseeked = () => { if (!this.playing) this.paint(); }; b.currentTime = (a.scene.cover.start || 0) + a.t; }
   }
   sound() {
     if (!this.audio) { this.audio = new (window.AudioContext || window.webkitAudioContext)(); this.master = this.audio.createGain(); this.master.connect(this.audio.destination); }
@@ -65,16 +69,18 @@ export class Player {
     if (music) { music.loop = true; music.currentTime = this.time % (music.duration || 1); music.play().catch(() => {}); }
     const step = (now) => {
       if (!this.playing) return;
-      const a = sceneAt(this.p, this.time), el = this.el(a.scene.id);
+      const a = sceneAt(this.p, this.time), el = this.el(a.scene.id), over = a.scene.cover && this.el(a.scene.id + ":b");
       if (current !== a.scene.id) {
-        this.el(current)?.pause?.(); current = a.scene.id;
+        this.el(current)?.pause?.(); this.el(current + ":b")?.pause?.(); current = a.scene.id;
         if (el?.play) { const at = (a.scene.start || 0) + a.t; if (Math.abs(el.currentTime - at) > 0.08) el.currentTime = at; el.play().catch(() => {}); }
+        if (over?.play) { over.muted = true; const at = (a.scene.cover.start || 0) + a.t; if (Math.abs(over.currentTime - at) > 0.08) over.currentTime = at; over.play().catch(() => {}); }
         const next = this.p.scenes[a.i + 1], n = next && this.el(next.id);
         if (n?.play) n.currentTime = next.start || 0;
+        const nb = next?.cover && this.el(next.id + ":b"); if (nb?.play) nb.currentTime = next.cover.start || 0;
       }
       // If a clip isn't ready, wait for it rather than skipping ahead. Give up after 5 seconds.
-      const stuck = el?.play && !el.ended && (el.seeking || el.readyState < 3) && held < 5000;
-      if (stuck) { held += now - last; this.onHold?.(true); } else { this.onHold?.(false); this.time += (now - last) / 1000; if (!el?.seeking) held = 0; }
+      const late = (v) => v?.play && !v.ended && (v.seeking || v.readyState < 3), stuck = (late(el) || late(over)) && held < 5000;
+      if (stuck) { held += now - last; this.onHold?.(true); } else { this.onHold?.(false); this.time += (now - last) / 1000; if (!el?.seeking && !over?.seeking) held = 0; }
       last = now;
       if (this.time >= total(this.p)) { this.time = total(this.p) - 0.001; this.paint(); this.pause(); return onEnd?.(); }
       this.paint(); requestAnimationFrame(step);

@@ -4,6 +4,10 @@ import { Player, loadMedia } from "./player.js";
 import { state, save, remove, connect, saveText, addFile, upload, download, mediaFile, star } from "./store.js";
 import { transcribe, stopListening, retime, LANGUAGES } from "./speech.js";
 import { viewHooks, HOOK_TYPES } from "./hooks.js";
+import { viewResults } from "./results.js";
+import { EDITS, editStyle, clipsOf, linesOf, checkPlan, buildScenes, hookScene, endCard, missingDetails, strayNumbers } from "./plan.js";
+import { hooksPrompt, planPrompt, repurposePrompt, VERSIONS } from "./prompts.js";
+import { gather, claude, assistant, why } from "./assist.js";
 
 const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -25,14 +29,14 @@ function toast(text, label, fn) {
 function newProject(tpl, more = {}) {
   const t = tpl || { name: "New project", format: "reel", scenes: [{ dur: 5, backdrop: "window", layers: [] }] };
   const p = { id: uid(), title: t.name, format: t.format, status: "editing", style: copy(state.brand?.on ? state.brand.style : STYLES.find((s) => s.id === (t.style || "editorial"))), remind: 30, platforms: [], caption: "", updated: Date.now(),
-    scenes: t.scenes.map((s) => ({ ...copy(s), id: uid(), layers: s.layers.map((l) => ({ ...copy(l), id: uid() })) })), ...more };
+    scenes: t.scenes.map((s) => s.end && state.brand?.name ? endCard(state.brand, { uid, format: t.format }) : ({ ...copy(s), id: uid(), layers: s.layers.map((l) => ({ ...copy(l), id: uid() })) })), ...more };
   state.projects[p.id] = p; save(p.id); return p;
 }
 const stills = new Map();
 async function paintThumb(c, p, width) {
   const s = p.scenes[0]; thumb(c, p, s, null, width); await loadFonts({ ...p, scenes: [s] });
   let m = null;
-  if (s.media) { const k = s.media.id + (s.start || 0); if (!stills.has(k)) stills.set(k, loadMedia(s.media, s.start || 0.05)); m = await stills.get(k); }
+  if (s.media) { const v = s.cover || s, k = v.media.id + (v.start || 0); if (!stills.has(k)) stills.set(k, loadMedia(v.media, v.start || 0.05)); m = await stills.get(k); }
   thumb(c, p, s, m, width);
 }
 let shelf = "all", find = "";
@@ -86,12 +90,12 @@ function viewEditor() {
   sel = 0; layer = null; history = [snapState()]; future = [];
   main.innerHTML = `<div class="ed"><div class="bar"><input id="title" aria-label="Project name" value="${esc(P.title)}"><select id="fmt" aria-label="Type" style="width:auto">${opts(Object.entries(FORMATS).map(([k, f]) => [k, f.name]), P.format)}</select><button class="bare" id="undo">Undo</button><button class="bare" id="redo">Redo</button><button class="go" id="export">Save video</button></div>
   <div class="stage"><div class="frame"><canvas id="cv"></canvas><p id="miss" hidden></p></div><div class="ctl"><button id="play">Play</button><input type="range" id="seek" min="0" step="0.01" aria-label="Position"><span id="clock"></span><button class="bare" id="guide" aria-pressed="false">Safe area</button></div></div>
-  <div class="strip" id="strip"></div><aside class="panel"><div class="tabs" role="tablist">${[["scene", "Clip"], ["text", "Words"], ["style", "Style"], ["plan", "Plan"]].map(([k, n]) => `<button role="tab" data-tab="${k}">${n}</button>`).join("")}</div><div class="tabbody" id="tab"></div></aside></div>`;
+  <div class="strip" id="strip"></div><aside class="panel"><div class="tabs" role="tablist">${[["scene", "Clip"], ["text", "Words"], ["style", "Style"], ["ai", "AI"], ["plan", "Plan"]].map(([k, n]) => `<button role="tab" data-tab="${k}">${n}</button>`).join("")}</div><div class="tabbody" id="tab"></div></aside></div>`;
   const cv = $("#cv"); cv.width = FORMATS[P.format].w; cv.height = FORMATS[P.format].h;
   player = new Player(cv, (t, a) => {
     const s = $("#seek"); if (!s) return; s.max = total(P); s.value = t; $("#clock").textContent = `${t.toFixed(1)} / ${total(P).toFixed(1)}s`;
-    if (player?.playing && a.i !== sel) { sel = a.i; layer = null; marks(); if (tab !== "style" && tab !== "plan") panel(); }
-    const gone = player?.missing.has(a.scene.id); $("#miss").hidden = !gone; if (gone) $("#miss").textContent = `${a.scene.media?.name || "This clip"} isn't on this device. Add it again here.`;
+    if (player?.playing && a.i !== sel) { sel = a.i; layer = null; marks(); if (tab === "scene" || tab === "text") panel(); }
+    const gone = player?.missing.has(a.scene.id) || (a.scene.cover && player?.missing.has(a.scene.id + ":b")); $("#miss").hidden = !gone; if (gone) $("#miss").textContent = `${a.scene.media?.name || "This clip"} isn't on this device. Add it again here.`;
   });
   player.setProject(P); player.prepare(); player.seek(0); strip(); panel(); undoButtons();
   $("#title").oninput = (e) => { P.title = e.target.value; changed(); };
@@ -99,7 +103,7 @@ function viewEditor() {
   $("#undo").onclick = () => travel(true); $("#redo").onclick = () => travel(false); $("#export").onclick = exportDialog;
   $("#play").onclick = toggle; $("#seek").oninput = (e) => { const to = +e.target.value; stopPlay(); player.seek(to); const a = sceneAt(P, player.time); if (a.i !== sel) { sel = a.i; layer = null; marks(); panel(); } };
   $("#guide").onclick = (e) => { player.opt.guide = !player.opt.guide; e.target.setAttribute("aria-pressed", player.opt.guide); player.paint(); };
-  $$("[data-tab]").forEach((b) => (b.onclick = () => { tab = b.dataset.tab; panel(); }));
+  $$("[data-tab]").forEach((b) => (b.onclick = () => { tab = b.dataset.tab; panel(); $(".panel").scrollTop = 0; }));
   const at = (e) => { const r = cv.getBoundingClientRect(); return [((e.clientX - r.left) / r.width) * cv.width, ((e.clientY - r.top) / r.height) * cv.height]; };
   let drag = null;
   cv.onpointerdown = (e) => {
@@ -118,12 +122,12 @@ function stopPlay() { player.pause(); if ($("#play")) $("#play").textContent = "
 function marks() { $$(".sc").forEach((b, i) => b.setAttribute("aria-pressed", i === sel)); $(`.sc[aria-pressed=true]`)?.scrollIntoView({ block: "nearest", inline: "nearest" }); }
 function strip() {
   $("#strip").innerHTML = P.scenes.map((s, i) => `<button class="sc" data-i="${i}" aria-label="Scene ${i + 1}" aria-pressed="${i === sel}"><canvas></canvas><span>${s.dur.toFixed(1)}s</span></button>`).join("") + `<button id="addclips">Add clips</button><button id="addscene">Add blank scene</button>`;
-  const paint = () => P && $$(".sc").forEach((b, i) => P.scenes[i] && thumb($("canvas", b), P, P.scenes[i], player.el(P.scenes[i].id), 120));
+  const paint = () => P && $$(".sc").forEach((b, i) => P.scenes[i] && thumb($("canvas", b), P, P.scenes[i], player.view(P.scenes[i]), 120));
   paint(); setTimeout(paint, 700); setTimeout(paint, 2500);
   $$(".sc").forEach((b) => (b.onclick = () => go(+b.dataset.i)));
   $("#addclips").onclick = () => pick(null); $("#addscene").onclick = () => { P.scenes.splice(sel + 1, 0, { id: uid(), dur: 4, backdrop: "plain", layers: [] }); sel++; changed(true); go(sel); };
 }
-let soon; strip.soon = () => { clearTimeout(soon); soon = setTimeout(() => { const b = $$(".sc")[sel]; if (b && P) { thumb($("canvas", b), P, scene(), player.el(scene().id), 120); $("span", b).textContent = scene().dur.toFixed(1) + "s"; } }, 250); };
+let soon; strip.soon = () => { clearTimeout(soon); soon = setTimeout(() => { const b = $$(".sc")[sel]; if (b && P) { thumb($("canvas", b), P, scene(), player.view(scene()), 120); $("span", b).textContent = scene().dur.toFixed(1) + "s"; } }, 250); };
 function go(i) { stopPlay(); sel = i; layer = null; player.opt.selected = null; player.seek(P.scenes.slice(0, i).reduce((n, s) => n + s.dur, 0) + 0.001); marks(); panel(); }
 
 let target = null;
@@ -141,7 +145,10 @@ async function takeFiles(files) {
     let s = first === null && (target || (!scene().media ? scene() : null));
     if (!s) { s = { id: uid(), layers: [], backdrop: "plain" }; proj.scenes.splice(++sel, 0, s); }
     Object.assign(s, { media: m, start: 0, dur, dim: s.dim ?? (s.layers.length ? 0.2 : 0) }); first ??= proj.scenes.indexOf(s);
-    upload(m, f).then((why) => { save(proj.id); if (why && !notes.has(why)) { notes.add(why); toast(`${f.name}: ${why}`); } });
+    upload(m, f).then((reason) => {
+      save(proj.id); if (reason && !notes.has(reason)) { notes.add(reason); toast(`${f.name}: ${reason}`); }
+      if (m.asset) for (const p of projects()) { let hit = false; for (const x of [...(p.script?.media || []), ...p.scenes.flatMap((q) => [q.media, q.cover?.media])]) if (x?.id === m.id && !x.asset) { x.asset = m.asset; hit = true; } if (hit) save(p.id); }
+    });
   }
   target = null; if (P === proj && first !== null) { changed(true); go(first); }
   return first !== null;
@@ -162,7 +169,7 @@ function rawDialog() {
     input.type = "file"; input.accept = "video/*"; input.multiple = true; input.id = "rawfiles"; input.hidden = true; $("#rawfiles")?.remove(); document.body.append(input);
     input.onchange = async () => {
       const files = [...input.files]; input.remove(); if (!files.length) return; dlg.close();
-      const p = newProject(null, { format, title: files[0].name.replace(/\.[^.]+$/, "") }); p.scenes[0].layers = [];
+      const p = newProject(null, { format, title: files[0].name.replace(/\.[^.]+$/, "") }); p.scenes[0].layers = []; tab = "ai";
       open(p.id); await new Promise((r) => { const wait = () => (P?.id === p.id && $("#cv") ? r() : setTimeout(wait, 30)); wait(); });
       if (await takeFiles(files)) captionClips(p.scenes, lang);
     }; input.click();
@@ -198,7 +205,7 @@ async function captionClips(scenes, lang) {
   }
   const stopped = ctl.signal.aborted; dlg.onclose = null; if (dlg.open) dlg.close(); stopListening();
   if (P !== proj) { if (lines) save(proj.id); return; }
-  if (lines) { tab = "text"; changed(true); panel(); player.paint(); }
+  if (lines) { delete proj.script; if (tab !== "ai") tab = "text"; changed(true); panel(); player.paint(); }
   if (problems.length) toast(problems.join(" ")); else if (!stopped) toast("Captions added. Check names and numbers before you post.");
 }
 
@@ -219,29 +226,35 @@ function panel() {
     ${s.media?.kind === "video" ? range("scene.start", "Start from", s.start || 0, 0, Math.max(0.1, (s.media.length || 60) - 0.5), 0.1, "s") : ""}${range("scene.dur", "Length", s.dur, 0.5, s.media?.kind === "video" ? Math.max(0.5, (s.media.length || 60) - (s.start || 0)) : 30, 0.1, "s")}
     ${s.media ? pct("scene.dim", "Darken behind words", s.dim || 0) + (s.media.kind === "video" ? pct("scene.volume", "Clip sound", s.volume ?? 1) : "") + pickOne("scene.fit", "Fit", [["fill", "Fill the frame"], ["whole", "Show it all"]], s.fit || "fill") + pct("scene.focusX", "Move left or right", s.focusX ?? 0.5) + pickOne("scene.motion", "Slow zoom", [["none", "None"], ["in", "Zoom in"], ["out", "Zoom out"]], s.motion || "none") : pickOne("scene.backdrop", "Background", [["plain", "Plain"], ["window", "Window light"], ["sun", "Sun"], ["arch", "Arches"]], s.backdrop)}
     ${pickOne("scene.enter", "How it starts", [["cut", "Straight cut"], ["fade", "Fade in"], ["zoom", "Quick zoom"]], s.enter || "cut")}
-    <h3>This scene</h3><div class="row"><button data-a="left"${sel ? "" : " disabled"}>Move earlier</button><button data-a="right"${sel < P.scenes.length - 1 ? "" : " disabled"}>Move later</button><button data-a="split">Split here</button><button data-a="dup">Duplicate</button><button data-a="del"${P.scenes.length > 1 ? "" : " disabled"}>Delete</button></div>
-    <h3>Music for the whole video</h3>${P.music ? `<p class="note" style="overflow-wrap:anywhere">${esc(P.music.name)}</p>${pct("music.volume", "Music volume", P.music.volume)}<button data-a="nomusic">Remove music</button>` : `<button data-a="music">Add music</button><p class="note" style="margin-top:6px">Only use music you have the rights to.</p>`}`;
+    ${coverFields(s)}<h3>This scene</h3><div class="row"><button data-a="left"${sel ? "" : " disabled"}>Move earlier</button><button data-a="right"${sel < P.scenes.length - 1 ? "" : " disabled"}>Move later</button><button data-a="split">Split here</button><button data-a="dup">Duplicate</button><button data-a="del"${P.scenes.length > 1 ? "" : " disabled"}>Delete</button></div>
+    <h3>End card</h3><div class="row"><button data-a="endcard">${P.scenes.some((x) => x.end) ? "Refresh my end card" : "Add my end card"}</button></div><h3>Music for the whole video</h3>${P.music ? `<p class="note" style="overflow-wrap:anywhere">${esc(P.music.name)}</p>${pct("music.volume", "Music volume", P.music.volume)}<button data-a="nomusic">Remove music</button>` : `<button data-a="music">Add music</button><p class="note" style="margin-top:6px">Only use music you have the rights to.</p>`}`;
   if (tab === "text") box.innerHTML = `<div class="row" style="margin-top:8px"><button data-add="key">Big word</button><button data-add="small">Small words</button><button data-add="caption">Captions</button><button class="go" data-a="speech">Captions from speech</button></div><div class="lay" style="margin-top:12px">${s.layers.map((x) => `<button data-layer="${x.id}" aria-pressed="${x.id === layer}">${esc(x.text.split("\n")[0] || "Empty")}</button>`).join("") || `<p class="note">No words on this scene yet.</p>`}</div>
     ${l ? `<label>Words<textarea id="f-text" data-k="layer.text">${esc(l.text)}</textarea></label>${l.anim === "words" && timed(s, l) ? `<p class="note">Each line shows when you say it. Press Enter to split a line. Check names and numbers.</p><div class="row" style="margin-top:8px"><button data-a="copywords">Copy all the words</button></div>` : l.anim === "words" ? `<p class="note">Each line shows on its own, spread evenly across the scene. Check it against what you say.</p>` : ""}<label>Second language, optional<input id="f-second" data-k="layer.second" value="${esc(l.second || "")}" placeholder="For example, Chinese"></label>
     ${pickOne("layer.font", "Font", [["", "Same as style"], ...FONTS], l.font || "")}${range("layer.size", "Size", l.size || ROLE_SIZE[l.role], 30, 340, 2)}<div class="two">${colour("layer.color", "Colour", l.color || (l.accent ? P.style.accent : P.style.text))}<label class="tick" style="margin-top:36px"><input type="checkbox" id="f-accent" data-k="layer.accent"${l.accent ? " checked" : ""}>Highlight</label></div>
     ${pickOne("layer.align", "Line up", [["left", "Left"], ["center", "Centre"], ["right", "Right"]], l.align)}${pickOne("layer.anim", "How it appears", [["rise", "Rise up"], ["fade", "Fade in"], ["words", "One line at a time"], ["none", "Already there"]], l.anim)}<div class="row" style="margin-top:14px"><button data-a="dellayer">Delete words</button></div>` : s.layers.length ? `<p class="note" style="margin-top:12px">Tap words on the video to edit them. Drag to move them.</p>` : ""}`;
   if (tab === "style") { box.innerHTML = `<h3>Pick a style</h3>${styleFields(P.style)}<div class="row" style="margin-top:16px"><button data-a="tobrand">Save as my brand</button>${state.brand ? `<button data-a="frombrand">Use my brand</button>` : ""}</div>`; styleThumbs(box); }
-  if (tab === "plan") box.innerHTML = planFields(P);
-  wire(box, { project: P, scene: s, layer: l, style: P.style, music: P.music }, (k) => {
+  if (tab === "plan") box.innerHTML = planFields(P) + `<h3>Try another version</h3><p class="note">Makes a linked copy you can change, then compare on the Results page.</p><button data-a="version" style="margin-top:8px">Make a version</button>`;
+  if (tab === "ai") { box.innerHTML = aiPanel(); wireAi(box); }
+  wire(box, { project: P, scene: s, layer: l, style: P.style, music: P.music, cover: s.cover }, (k) => {
+    if (k === "cover.start") player.seek(P.scenes.slice(0, sel).reduce((n, x) => n + x.dur, 0));
     if (k === "scene.start") { s.dur = Math.min(s.dur, Math.max(0.5, s.media.length - s.start)); player.seek(P.scenes.slice(0, sel).reduce((n, x) => n + x.dur, 0)); }
     if (k === "layer.text" && l.cues) l.cues = retime(l.cues, l.text);
     if (k === "layer.accent") { delete l.color; } if (k === "layer.font" && !l.font) delete l.font;
-    changed(false); if (k === "layer.anim" || k === "layer.accent") panel();
+    if (k === "project.facts") return changed(false); changed(false); if (k === "layer.anim" || k === "layer.accent") panel();
     if (k === "layer.text") { const b = $(`[data-layer="${layer}"]`); if (b) b.textContent = l.text.split("\n")[0] || "Empty"; }
   });
   $$("[data-style]", box).forEach((b) => (b.onclick = () => { P.style = copy(STYLES.find((x) => x.id === b.dataset.style)); changed(true); panel(); }));
   $$("[data-layer]", box).forEach((b) => (b.onclick = () => { stopPlay(); layer = b.dataset.layer; panel(); player.paint(); }));
   $$("[data-add]", box).forEach((b) => (b.onclick = () => { stopPlay(); const r = b.dataset.add, n = { id: uid(), role: r, text: { key: "Big word", small: "small words", caption: "type what you say\none line at a time" }[r], x: 0.5, y: { key: 0.35, small: 0.45, caption: 0.62 }[r], align: "center", anim: r === "caption" ? "words" : "rise" }; s.layers.push(n); layer = n.id; changed(true); panel(); player.paint(); }));
+  if ($("#f-cover")) $("#f-cover").onchange = (e) => { const c = clipsOf(P).find((x) => x.media.id === e.target.value); keepScript(P); if (c) s.cover = { media: c.media, start: 0 }; else delete s.cover; changed(true); panel(); };
   $$("[data-a]", box).forEach((b) => (b.onclick = () => act(b.dataset.a)));
 }
+const coverFields = (s) => { const list = clipsOf(P).filter((c) => c.media.id !== s.media?.id); return !s.media || (!list.length && !s.cover) ? "" : `<label>Show over the voice<select id="f-cover">${opts([["", "Nothing, show this clip"], ...list.map((c) => [c.media.id, c.media.name])], s.cover?.media.id || "")}</select></label>${s.cover?.media.kind === "video" ? range("cover.start", "Start b-roll from", s.cover.start || 0, 0, Math.max(0.1, (s.cover.media.length || 60) - 0.5), 0.1, "s") : ""}`; };
 function act(a) {
   const s = scene(), move = (d) => { P.scenes.splice(sel, 1); sel += d; P.scenes.splice(sel, 0, s); changed(true); go(sel); };
   if (a === "speech") return speechDialog(); if (a === "copywords") return navigator.clipboard.writeText(spokenText(cur())).then(() => toast("Words copied"), () => toast("Couldn't copy. Select the words and copy them instead."));
+  if (a === "version") return makeVersion(P);
+  if (a === "endcard") { const miss = missingDetails(state.brand); if (!state.brand?.name) return toast("Add your name and CEA details in My brand first.", "Open My brand", () => (location.hash = "brand")); setEnd(P); changed(true); go(P.scenes.length - 1); return miss.length ? toast("Added. Still missing from My brand: " + miss.join(", ") + ".") : toast("End card added."); }
   if (a === "media") return pick(s); if (a === "left") return move(-1); if (a === "right") return move(1);
   if (a === "nomedia") { delete s.media; s.dur = Math.min(s.dur, 30); } if (a === "music") return $("#musicfile").click(); if (a === "nomusic") delete P.music;
   const twin = () => ({ ...copy(s), id: uid(), layers: s.layers.map((l) => ({ ...copy(l), id: uid() })) });
@@ -265,12 +278,87 @@ function wire(box, things, after) {
 }
 function styleThumbs(box) { $$("[data-style]", box).forEach((b) => paintThumb($("canvas", b), { format: "post", style: STYLES.find((x) => x.id === b.dataset.style), scenes: [{ dur: 3, backdrop: "window", layers: [{ role: "key", text: "Aa", x: 0.5, y: 0.3, size: 340 }, { role: "small", text: b.title, x: 0.5, y: 0.72, size: 170 }] }] }, 180)); }
 
+// AI tab ---------------------------------------------------------------
+let aiPick = { edit: EDITS[0].id, target: 30 }, aiNotes = [];
+/** Remembers every clip and spoken line before the scenes are cut up, so a new plan can still use all of them. */
+function keepScript(p) { p.script = { lines: linesOf(p).map(({ media, s, e, text }) => ({ media, s, e, text })), media: clipsOf(p).map((c) => c.media) }; }
+function setEnd(p) { p.scenes = p.scenes.filter((s) => !s.end); if (state.brand?.name) p.scenes.push(endCard(state.brand, { uid, format: p.format })); }
+const bigIdea = (h) => `<b>${esc(h.text)}</b><small>${esc(HOOK_TYPES[h.type] || "Hook")}${h.why ? ". " + esc(h.why) : ""}</small>${h.say ? `<small>To film later: "${esc(h.say)}"</small>` : ""}${h.stray?.length ? `<small class="warn">Check "${esc(h.stray.join(", "))}". It isn't in what you said or your facts.</small>` : ""}`;
+function aiPanel() {
+  const lines = linesOf(P), clips = clipsOf(P), video = clips.some((c) => c.media.kind === "video"), hooks = P.ai?.hooks || [];
+  return `<label>Facts about this property<textarea id="f-facts" data-k="project.facts" placeholder="Area, type, size, price, what's special. Only write what you can prove.">${esc(P.facts || "")}</textarea></label>
+    <p class="note" style="margin-top:8px">${lines.length ? `Claude will read ${lines.length} lines you said, your facts and one still from each clip.` : clips.length ? "No speech read yet. Claude will use your facts and one still from each clip." : "Add your clips first, or write some facts."}</p>${video && !lines.length ? `<div class="row" style="margin-top:8px"><button data-a="speech">Read what I say</button></div>` : ""}
+    <h3>Hooks</h3><button class="go" data-ai="hooks"${lines.length || P.facts?.trim() || clips.length ? "" : " disabled"}>${hooks.length ? "Write 5 more" : "Write 5 hooks"}</button><div class="ideas">${hooks.map((h, i) => `<div class="idea" aria-current="${P.hookText === h.text}">${bigIdea(h)}<div class="row"><button data-use="${i}">Use</button><button data-ver="${i}">Make a version</button></div></div>`).join("")}</div>
+    <h3>Edit it for me</h3><div class="ideas" role="group" aria-label="Editing style">${EDITS.map((e) => `<button data-edit="${e.id}" aria-pressed="${aiPick.edit === e.id}"><b>${e.name}</b><small>${e.about}</small></button>`).join("")}</div><label>Length<select id="f-target">${opts([[15, "About 15 seconds"], [30, "About 30 seconds"], [45, "About 45 seconds"], [60, "About 60 seconds"]], aiPick.target)}</select></label>
+    <div class="row" style="margin-top:12px"><button class="go" data-ai="plan"${clips.length ? "" : " disabled"}>Edit my video</button></div><p class="note" style="margin-top:6px">Replaces the scenes. Undo brings them back.</p>
+    <h3>One shoot, three posts</h3><p class="note">Makes a reel, a story and a swipe post as new projects. This one stays as it is.</p><button data-ai="three" style="margin-top:8px"${clips.length ? "" : " disabled"}>Make three posts</button>
+    ${aiNotes.length ? `<h3>Check these</h3><ul class="checks">${aiNotes.map((n) => `<li>${esc(n)}</li>`).join("")}</ul>` : ""}`;
+}
+function wireAi(box) {
+  $$("[data-edit]", box).forEach((b) => (b.onclick = () => { aiPick.edit = b.dataset.edit; panel(); })); $("#f-target").onchange = (e) => (aiPick.target = +e.target.value);
+  $$("[data-ai]", box).forEach((b) => (b.onclick = () => ({ hooks: writeHooks, plan: editForMe, three: makeThree })[b.dataset.ai]()));
+  $$("[data-use]", box).forEach((b) => (b.onclick = () => { useHookOn(P, P.ai.hooks[b.dataset.use]); changed(true); go(0); toast("Hook added to the start."); }));
+  $$("[data-ver]", box).forEach((b) => (b.onclick = () => makeVersion(P, P.ai.hooks[b.dataset.ver])));
+}
+function useHookOn(p, h) {
+  keepScript(p); const s = hookScene(h, { lines: linesOf(p), clips: clipsOf(p), uid }); if (p.scenes[0]?.hook) p.scenes[0] = s; else if (p.scenes.length === 1 && !p.scenes[0].media) p.scenes = [s]; else p.scenes.unshift(s);
+  if (p.format === "video") s.layers[0].size = Math.round(s.layers[0].size * 0.8); p.hookType = h.type; p.hookText = h.text;
+}
+function makeVersion(p, h) {
+  p.family ||= p.id; save(p.id); const n = { ...copy(p), id: uid(), title: `${p.title}, version ${projects().filter((x) => x.family === p.family).length + 1}`, postAt: null, status: "editing", results: null, updated: Date.now() };
+  if (h) useHookOn(n, h); state.projects[n.id] = n; save(n.id); pid = n.id; route(); toast("This is the new version. The first one is unchanged.");
+}
+/** Runs one request to Claude behind a dialog with a Stop button. */
+async function withClaude(title, job) {
+  stopPlay(); commit(); const proj = P, ctl = new AbortController(); let result = null, problem = "";
+  dlg.innerHTML = `<h2>${title}</h2><p id="aimsg" role="status" style="margin-top:10px">Starting</p><progress></progress><p class="note" style="margin-top:10px">This can take a minute or two.</p><div class="row"><button id="shut">Stop</button></div>`;
+  dlg.showModal(); $("#shut").onclick = () => dlg.close(); dlg.onclose = () => { ctl.abort(); dlg.onclose = null; };
+  const say = (t) => { if ($("#aimsg")) $("#aimsg").textContent = t; };
+  try { const m = await gather(proj, say, ctl.signal); if (m) { say("Claude is thinking"); result = await job(m, ctl.signal); } } catch (e) { if (e?.code !== "cancelled") { problem = why(e); console.error("Claude:", e); } }
+  const stopped = ctl.signal.aborted; dlg.onclose = null; if (dlg.open) dlg.close(); if (problem) toast(problem);
+  return stopped || P !== proj ? null : result;
+}
+const list = (v) => (Array.isArray(v) ? v : []).filter((x) => typeof x === "string" && x.trim()).map((x) => x.trim().slice(0, 240));
+const tidyHook = (h, source) => ({ type: HOOK_TYPES[h?.type] ? h.type : "claim", text: String(h?.text || "").trim().slice(0, 70), line: Number.isInteger(h?.line) ? h.line : null, say: String(h?.say || "").trim().slice(0, 120), why: String(h?.why || "").trim().slice(0, 160), stray: strayNumbers(`${h?.text} ${h?.say || ""}`, source) });
+async function writeHooks() {
+  const r = await withClaude("Writing hooks", async (m, signal) => ({ m, a: await claude(hooksPrompt(m), m.images, signal) })); if (!r) return;
+  const hooks = (Array.isArray(r.a?.hooks) ? r.a.hooks : []).map((h) => tidyHook(h, r.m.source)).filter((h) => h.text); aiNotes = list(r.a?.warnings);
+  if (!hooks.length) { panel(); return toast("Claude couldn't find a hook in this. Add a few facts and try again."); }
+  keepScript(P); P.ai = { hooks, prompt: VERSIONS.hooks }; changed(false); commit(); panel();
+}
+async function editForMe() {
+  const style = editStyle(aiPick.edit), target = aiPick.target, opening = P.scenes[0]?.hook ? P.scenes[0] : null, end = state.brand?.name ? 4 : 0;
+  const r = await withClaude("Editing your video", async (m, signal) => ({ m, a: await claude(planPrompt({ ...m, style, target: Math.max(8, Math.round(target - (opening?.dur || 0) - end)), hook: opening && P.hookText }), m.images, signal) })); if (!r) return;
+  const c = checkPlan(r.a, { ...r.m, style, target: Math.max(8, target - (opening?.dur || 0) - end) }); if (!c.scenes.length) return toast("Claude's plan didn't match your clips, so nothing was changed. Try again.");
+  keepScript(P); P.scenes = [...(opening ? [opening] : []), ...buildScenes(c, { ...r.m, style, uid, format: P.format })]; setEnd(P); P.edit = style.id;
+  const miss = missingDetails(state.brand); aiNotes = [...c.problems, ...list(r.a?.notes), ...(miss.length ? ["Your end card is missing: " + miss.join(", ") + ". Add them in My brand."] : [])];
+  changed(true); go(0); toast("Edited. Play it through before you save.");
+}
+async function makeThree() {
+  const from = P, r = await withClaude("Making three posts", async (m, signal) => ({ m, a: await claude(repurposePrompt(m), m.images, signal) })); if (!r) return;
+  keepScript(from); const made = [], notes = list(r.a?.notes);
+  for (const x of Array.isArray(r.a?.pieces) ? r.a.pieces : []) {
+    if (!["reel", "story", "post"].includes(x?.format) || made.some((p) => p.format === x.format)) continue;
+    const style = editStyle(x.format === "story" ? "quick-tour-v1" : aiPick.edit), c = checkPlan(x, { ...r.m, style }), h = x.format !== "post" && x.hook ? tidyHook({ type: x.type, text: x.hook, line: x.hookLine }, r.m.source) : null; if (!c.scenes.length) continue;
+    const p = newProject({ name: String(x.title || from.title).slice(0, 80), format: x.format, scenes: [] }, { style: copy(from.style), facts: from.facts || "", caption: String(x.caption || "").slice(0, 1500), edit: style.id, hookType: HOOK_TYPES[x.type] ? x.type : null, hookText: h?.text || "", script: copy(from.script), scenes: buildScenes(c, { ...r.m, style, uid, format: x.format }) });
+    if (h) p.scenes.unshift(hookScene(h, { ...r.m, uid })); setEnd(p); save(p.id); made.push(p);
+    const stray = [...new Set([...(h?.stray || []), ...strayNumbers(p.caption, r.m.source)])]; notes.push(...c.problems.map((t) => `${FORMATS[p.format].name}. ${t}`), ...(stray.length ? [`${FORMATS[p.format].name}: check "${stray.join(", ")}". It isn't in what you said or your facts.`] : []));
+  }
+  if (!made.length) return toast("Claude's ideas didn't match your clips. Try again."); aiNotes = notes; save(from.id); panel();
+  dlg.innerHTML = `<h2>${made.length === 1 ? "One post is ready" : `${made.length} posts are ready`}</h2><p class="note" style="margin-top:6px">They're saved in Projects, each with a caption. Play each one before you post.</p><div class="ideas" style="margin-top:14px">${made.map((p) => `<button data-go="${p.id}"><b>${esc(p.title)}</b><small>${FORMATS[p.format].name}, ${Math.round(total(p))} seconds</small></button>`).join("")}</div>${notes.length ? `<h3>Check these</h3><ul class="checks">${notes.map((n) => `<li>${esc(n)}</li>`).join("")}</ul>` : ""}<div class="row"><button id="shut">Stay here</button></div>`;
+  dlg.showModal(); $("#shut").onclick = () => dlg.close(); $$("[data-go]", dlg).forEach((b) => (b.onclick = () => { dlg.close(); pid = b.dataset.go; route(); }));
+}
+function beforePosting() {
+  const miss = missingDetails(state.brand), todo = [...(P.scenes.some((s) => s.end) ? [] : ["There is no end card with your agent details."]), ...(miss.length ? [`Missing from My brand: ${miss.join(", ")}.`] : []), "Check every price, size and number.", "Check the owner agreed to this video, and that your agency allows it."];
+  return `<h3>Before you post</h3><ul class="checks">${todo.map((t) => `<li>${esc(t)}</li>`).join("")}</ul>`;
+}
+
 function exportDialog() {
   stopPlay(); commit(); const name = (P.title || "studio").replace(/[^\p{L}\p{N} _-]/gu, "").trim() || "studio", gone = P.scenes.some((s) => player.missing.has(s.id)); let result = null, ctl = null;
-  dlg.innerHTML = `<h2>Save ${esc(P.title)}</h2><p class="note" style="margin-top:6px">${gone ? "Some clips aren't on this device, so they will be missing from the file. " : ""}Making a video takes as long as it plays: about ${Math.ceil(total(P))} seconds. Keep this page in front until it finishes.</p><progress id="prog" max="1" value="0" hidden></progress><p id="exmsg" role="status" style="margin-top:10px"></p><div class="row"><button class="go" id="mk">Make video</button><button id="pic">Save this frame as a picture</button><button id="shut">Close</button></div>`;
+  dlg.innerHTML = `<h2>Save ${esc(P.title)}</h2><p class="note" style="margin-top:6px">${gone ? "Some clips aren't on this device, so they will be missing from the file. " : ""}Making a video takes as long as it plays: about ${Math.ceil(total(P))} seconds. Keep this page in front until it finishes.</p>${beforePosting()}<progress id="prog" max="1" value="0" hidden></progress><p id="exmsg" role="status" style="margin-top:10px"></p><div class="row"><button class="go" id="mk">Make video</button><button id="pic">Save this frame as a picture</button><button id="shut">Close</button></div>`;
   dlg.showModal(); const msg = $("#exmsg");
   $("#shut").onclick = () => dlg.close(); dlg.onclose = () => { ctl?.abort(); player?.seek(0); dlg.onclose = null; };
-  $("#pic").onclick = () => { const f = FORMATS[P.format], c = document.createElement("canvas"), a = sceneAt(P, player.time); c.width = f.w; c.height = f.h; draw(c.getContext("2d"), P, a.scene, a.t, player.el(a.scene.id), { still: true }); c.toBlob(async (b) => (msg.textContent = b ? await download(name + ".png", b) : "Couldn't make the picture."), "image/png"); };
+  $("#pic").onclick = () => { const f = FORMATS[P.format], c = document.createElement("canvas"), a = sceneAt(P, player.time); c.width = f.w; c.height = f.h; draw(c.getContext("2d"), P, a.scene, a.t, player.view(a.scene), { still: true }); c.toBlob(async (b) => (msg.textContent = b ? await download(name + ".png", b) : "Couldn't make the picture."), "image/png"); };
   $("#mk").onclick = async (e) => {
     if (result) return (msg.textContent = await download(`${name}.${result.ext}`, result.blob));
     e.target.disabled = $("#pic").disabled = true; $("#prog").hidden = false; ctl = new AbortController(); msg.textContent = "Making your video";
@@ -329,7 +417,7 @@ setInterval(due, 20000);
 // Brand ---------------------------------------------------------------
 function viewBrand() {
   const b = copy(state.brand || { name: "", handle: "", on: false, style: STYLES[0] });
-  main.innerHTML = `<section class="band"><h1>My brand</h1><p style="margin-top:8px;max-width:60ch">Set your look once. Turn it on and every new project starts with it. Older projects stay as they are.</p></section><section class="sec brand"><div><label class="tick"><input type="checkbox" id="f-on" data-k="brand.on"${b.on ? " checked" : ""}>Use my brand on new projects</label><div class="two"><label>Name<input id="f-name" data-k="brand.name" value="${esc(b.name)}"></label><label>Handle<input id="f-handle" data-k="brand.handle" value="${esc(b.handle)}" placeholder="@yourname"></label></div><h3>Start from a style</h3>${styleFields(b.style)}</div><canvas id="bp"></canvas></section>`;
+  main.innerHTML = `<section class="band"><h1>My brand</h1><p style="margin-top:8px;max-width:60ch">Set your look and your agent details once. Turn it on and every new project starts with it. Older projects stay as they are.</p></section><section class="sec brand"><div><label class="tick"><input type="checkbox" id="f-on" data-k="brand.on"${b.on ? " checked" : ""}>Use my brand on new projects</label><div class="two"><label>Name<input id="f-name" data-k="brand.name" value="${esc(b.name)}"></label><label>Handle<input id="f-handle" data-k="brand.handle" value="${esc(b.handle)}" placeholder="@yourname"></label><label>CEA registration number<input id="f-cea" data-k="brand.cea" value="${esc(b.cea || "")}" placeholder="R000000A"></label><label>Phone<input id="f-phone" data-k="brand.phone" type="tel" value="${esc(b.phone || "")}"></label><label>Agency<input id="f-agency" data-k="brand.agency" value="${esc(b.agency || "")}"></label><label>Agency licence number<input id="f-licence" data-k="brand.licence" value="${esc(b.licence || "")}" placeholder="L0000000A"></label></div><p class="note" style="margin-top:10px">These go on your end card exactly as you type them. Check them against your CEA record.</p><h3>Start from a style</h3>${styleFields(b.style)}</div><canvas id="bp"></canvas></section>`;
   const show = () => paintThumb($("#bp"), { format: "reel", style: b.style, scenes: [{ dur: 4, backdrop: "window", layers: [{ role: "small", text: b.name || "your name", x: 0.5, y: 0.27 }, { role: "key", text: "Your big idea", x: 0.5, y: 0.38 }, { role: "caption", text: "and your captions", x: 0.5, y: 0.6, accent: true }, { role: "small", text: b.handle || "@yourname", x: 0.5, y: 0.74, size: 56 }] }] }, 540);
   const keep = () => { state.brand = copy(b); save("brand"); show(); };
   show(); styleThumbs(main); wire(main, { brand: b, style: b.style }, keep);
@@ -337,7 +425,8 @@ function viewBrand() {
 }
 
 // Moving around -------------------------------------------------------
-const views = { projects: viewProjects, timetable: viewTimetable, brand: viewBrand, editor: viewEditor, hooks: hooksPage };
+const resultsPage = () => viewResults({ main, state, esc, paint: paintThumb, save, open });
+const views = { results: resultsPage, projects: viewProjects, timetable: viewTimetable, brand: viewBrand, editor: viewEditor, hooks: hooksPage };
 let at = null;
 // Hook vault ----------------------------------------------------------
 function hooksPage() { return viewHooks({ main, state, esc, opts,
@@ -347,7 +436,7 @@ function hooksPage() { return viewHooks({ main, state, esc, opts,
     const n = h.line.length, p = newProject({ name: (HOOK_TYPES[h.type] || "Hook") + " reel", format: "reel", scenes: [
       { dur: 3, backdrop: "window", layers: [{ role: "key", text: h.line, x: 0.5, y: 0.36, align: "center", anim: "none", size: n > 60 ? 92 : n > 36 ? 112 : 140 }] },
       { dur: 8, backdrop: "plain", layers: [{ role: "caption", text: "type what you say\none line at a time", x: 0.5, y: 0.62, align: "center", anim: "words" }] },
-      { dur: 3, backdrop: "plain", layers: [{ role: "key", text: "your call to action", x: 0.5, y: 0.42, align: "center", anim: "rise", size: 130 }] }] });
+      { dur: 3, backdrop: "plain", layers: [{ role: "key", text: "your call to action", x: 0.5, y: 0.42, align: "center", anim: "rise", size: 130 }] }] }, { hookType: h.type });
     tab = "text"; open(p.id); setTimeout(() => { if (P?.id === p.id) { layer = P.scenes[0].layers[0].id; panel(); player.paint(); toast("Fill in the blanks, then add your clip."); } }, 60);
   } }); }
 function route() {

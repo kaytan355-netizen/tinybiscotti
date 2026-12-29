@@ -1,4 +1,4 @@
-// Everything Kayleen can choose from. Add a font, style or template here and it appears on the site.
+// Everything there is to choose from. Add a font, style or template here and it appears on the site.
 export const FORMATS = {
   reel: { name: "Reel", w: 1080, h: 1920, safe: true },
   story: { name: "Story", w: 1080, h: 1920, safe: true },
@@ -26,7 +26,18 @@ export const STYLES = [
 // role: small, key (the big word) or caption. x and y are fractions of the frame; y is the middle of the text.
 const T = (role, text, y, more = {}) => ({ role, text, x: 0.5, y, align: "center", anim: role === "caption" ? "words" : "rise", stack: role !== "caption", ...more });
 const S = (dur, backdrop, layers) => ({ dur, backdrop, layers });
+const END = { ...S(4, "plain", [T("key", "your name", 0.36, { size: 124 }), T("small", "CEA number, phone and agency", 0.46, { size: 56 })]), end: true };
 export const TEMPLATES = [
+  { id: "listing", name: "Just listed", format: "reel", style: "clean", scenes: [
+    S(3, "window", [T("small", "just listed", 0.27), T("key", "Project or street name", 0.35, { size: 132 })]),
+    S(3, "arch", [T("key", "the best room", 0.24, { size: 104 })]), S(3, "window", [T("key", "one true detail", 0.24, { size: 104 })]), S(3, "sun", [T("key", "size and price", 0.24, { size: 104 })]), END] },
+  { id: "walk", name: "Home walkthrough", format: "reel", style: "editorial", scenes: [
+    S(3, "arch", [T("small", "come inside", 0.27), T("key", "this home", 0.34)]),
+    ...["living room", "kitchen", "bedroom", "the view"].map((t, i) => S(3, ["window", "sun", "arch", "window"][i], [T("small", t, 0.7, { size: 84 })])), END] },
+  { id: "advice", name: "Agent advice", format: "reel", style: "bold", scenes: [
+    S(3, "sun", [T("key", "Before you sell, check this", 0.34, { size: 116 })]), S(10, "window", [T("caption", "type what you say\none line at a time", 0.68)]), END] },
+  { id: "sold", name: "Just sold", format: "story", style: "poster", scenes: [
+    S(4, "arch", [T("key", "Sold", 0.36, { size: 240 }), T("small", "project or street name", 0.48)]), END] },
   { id: "talk", name: "Talking to camera", format: "reel", style: "editorial", scenes: [
     S(4, "window", [T("small", "three things I", 0.24), T("key", "wish I knew", 0.31, { delay: 0.3 }), T("small", "before I started", 0.385, { delay: 0.7 })]),
     S(8, "window", [T("caption", "type what you say here\nand each line\nshows on its own", 0.62)]),
