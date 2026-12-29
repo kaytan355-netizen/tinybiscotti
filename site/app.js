@@ -5,9 +5,12 @@ import { state, save, remove, connect, saveText, addFile, upload, download, medi
 import { transcribe, stopListening, retime, LANGUAGES } from "./speech.js";
 import { viewHooks, HOOK_TYPES } from "./hooks.js";
 import { viewResults } from "./results.js";
-import { EDITS, editStyle, clipsOf, linesOf, checkPlan, buildScenes, hookScene, endCard, missingDetails, strayNumbers } from "./plan.js";
+import { EDITS, editStyle, clipsOf, linesOf, checkPlan, buildScenes, hookScene, endCard, missingDetails, strayNumbers, mediaIn } from "./plan.js";
 import { hooksPrompt, planPrompt, repurposePrompt, VERSIONS } from "./prompts.js";
-import { gather, claude, assistant, why } from "./assist.js";
+import { gather, claude, why } from "./assist.js";
+import { viewMaker, editSlides } from "./maker.js";
+import { zip, starter, layoutSlide } from "./slides.js";
+import { viewReminders, agenda, finish } from "./remind.js";
 
 const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -37,11 +40,11 @@ async function paintThumb(c, p, width) {
   const s = p.scenes[0]; thumb(c, p, s, null, width); await loadFonts({ ...p, scenes: [s] });
   let m = null;
   if (s.media) { const v = s.cover || s, k = v.media.id + (v.start || 0); if (!stills.has(k)) stills.set(k, loadMedia(v.media, v.start || 0.05)); m = await stills.get(k); }
-  thumb(c, p, s, m, width);
+  const pics = await layerPics(s); thumb(c, p, s, m, width, (l, i) => pics.get(l.id + ":" + i));
 }
 let shelf = "all", find = "";
 function viewProjects() {
-  main.innerHTML = `<section class="band"><div class="top"><div><h1>What are we making today?</h1><button class="go" id="rawvid" style="margin-top:14px">Upload raw videos and caption them</button></div><div class="row" role="group" aria-label="Type">${[["all", "All"], ...Object.entries(FORMATS).map(([k, f]) => [k, f.name])].map(([k, n]) => `<button data-shelf="${k}" aria-pressed="${shelf === k}">${n}</button>`).join("")}</div></div><div class="shelf" id="shelf"></div></section>
+  main.innerHTML = `<section class="band"><div class="top"><div><h1>What are we making today?</h1><button class="go" id="rawvid" style="margin-top:14px">Upload raw videos and caption them</button> <a class="btn" href="#carousel">Design a carousel</a> <a class="btn" href="#story">Make a story</a></div><div class="row" role="group" aria-label="Type">${[["all", "All"], ...Object.entries(FORMATS).map(([k, f]) => [k, f.name])].map(([k, n]) => `<button data-shelf="${k}" aria-pressed="${shelf === k}">${n}</button>`).join("")}</div></div><div class="shelf" id="shelf"></div></section>
   <section class="sec"><div class="top"><h2>Your projects</h2><input class="search" id="find" type="search" placeholder="Search projects" aria-label="Search projects" value="${esc(find)}"></div><div id="list"></div></section>`;
   $("#shelf").innerHTML = TEMPLATES.filter((t) => shelf === "all" || t.format === shelf).map((t) => `<button data-tpl="${t.id}"><canvas></canvas><span>${esc(t.name)}<small>${FORMATS[t.format].name}, ${t.scenes.length} ${t.scenes.length > 1 ? "scenes" : "scene"}</small></span></button>`).join("") + `<button data-tpl=""><canvas></canvas><span>Start blank<small>Add your own clips</small></span></button>`;
   $$("[data-tpl]").forEach((b) => {
@@ -61,7 +64,7 @@ function listProjects() {
     const p = state.projects[c.dataset.id]; paintThumb($("canvas", c), p, 300);
     c.onclick = (e) => {
       const a = e.target.closest("[data-do]")?.dataset.do;
-      if (a === "open") open(p.id);
+      if (a === "open") openBest(p.id);
       if (a === "copy") { const n = { ...copy(p), id: uid(), title: p.title + " copy", postAt: null, status: "editing", updated: Date.now() }; state.projects[n.id] = n; save(n.id); listProjects(); }
       if (a === "del") { remove(p.id); listProjects(); toast(`Deleted ${p.title}`, "Undo", () => { state.projects[p.id] = p; save(p.id); if ($("#list")) listProjects(); }); }
     };
@@ -97,7 +100,7 @@ function viewEditor() {
     if (player?.playing && a.i !== sel) { sel = a.i; layer = null; marks(); if (tab === "scene" || tab === "text") panel(); }
     const gone = player?.missing.has(a.scene.id) || (a.scene.cover && player?.missing.has(a.scene.id + ":b")); $("#miss").hidden = !gone; if (gone) $("#miss").textContent = `${a.scene.media?.name || "This clip"} isn't on this device. Add it again here.`;
   });
-  player.setProject(P); player.prepare(); player.seek(0); strip(); panel(); undoButtons();
+  player.onCutFail = () => toast("The cut-out tool didn't load, so those words show in front."); player.setProject(P); player.prepare(); player.seek(0); strip(); panel(); undoButtons();
   $("#title").oninput = (e) => { P.title = e.target.value; changed(); };
   $("#fmt").onchange = (e) => { P.format = e.target.value; cv.width = FORMATS[P.format].w; cv.height = FORMATS[P.format].h; changed(true); player.paint(); };
   $("#undo").onclick = () => travel(true); $("#redo").onclick = () => travel(false); $("#export").onclick = exportDialog;
@@ -112,7 +115,7 @@ function viewEditor() {
     if (hit) { const l = cur(); drag = { x, y, lx: l.x, ly: l.y, l }; cv.setPointerCapture(e.pointerId); tab = "text"; }
     panel(); player.paint();
   };
-  cv.onpointermove = (e) => { if (!drag) return; const [x, y] = at(e); if (!drag.moved) { if (Math.hypot(x - drag.x, y - drag.y) < 8) return; if (drag.l.stack) for (const b of player.boxes) { const o = scene().layers.find((k) => k.id === b.id); if (o?.stack) { o.y = b.mid; delete o.stack; } } drag.ly = drag.l.y; drag.moved = true; } let nx = drag.lx + (x - drag.x) / cv.width; if (Math.abs(nx - 0.5) < 0.02) nx = 0.5; drag.l.x = Math.min(0.98, Math.max(0.02, nx)); drag.l.y = Math.min(0.97, Math.max(0.03, drag.ly + (y - drag.y) / cv.height)); player.paint(); };
+  cv.onpointermove = (e) => { if (!drag) return; const [x, y] = at(e); if (!drag.moved) { if (Math.hypot(x - drag.x, y - drag.y) < 8) return; if (drag.l.stack) for (const b of player.boxes) { const o = scene().layers.find((k) => k.id === b.id); if (o?.stack) { o.y = b.mid; delete o.stack; } delete scene().flow; } drag.ly = drag.l.y; drag.moved = true; } let nx = drag.lx + (x - drag.x) / cv.width; if (Math.abs(nx - 0.5) < 0.02) nx = 0.5; drag.l.x = Math.min(0.98, Math.max(0.02, nx)); drag.l.y = Math.min(0.97, Math.max(0.03, drag.ly + (y - drag.y) / cv.height)); player.paint(); };
   cv.onpointerup = cv.onpointercancel = () => { if (drag?.moved) changed(); drag = null; };
   main.ondragover = (e) => { if (e.dataTransfer?.types.includes("Files")) e.preventDefault(); };
   main.ondrop = (e) => { if (e.dataTransfer?.files.length && P) { e.preventDefault(); takeFiles([...e.dataTransfer.files]); } };
@@ -122,12 +125,12 @@ function stopPlay() { player.pause(); if ($("#play")) $("#play").textContent = "
 function marks() { $$(".sc").forEach((b, i) => b.setAttribute("aria-pressed", i === sel)); $(`.sc[aria-pressed=true]`)?.scrollIntoView({ block: "nearest", inline: "nearest" }); }
 function strip() {
   $("#strip").innerHTML = P.scenes.map((s, i) => `<button class="sc" data-i="${i}" aria-label="Scene ${i + 1}" aria-pressed="${i === sel}"><canvas></canvas><span>${s.dur.toFixed(1)}s</span></button>`).join("") + `<button id="addclips">Add clips</button><button id="addscene">Add blank scene</button>`;
-  const paint = () => P && $$(".sc").forEach((b, i) => P.scenes[i] && thumb($("canvas", b), P, P.scenes[i], player.view(P.scenes[i]), 120));
+  const paint = () => P && $$(".sc").forEach((b, i) => P.scenes[i] && thumb($("canvas", b), P, P.scenes[i], player.view(P.scenes[i]), 120, (l, k) => player.el(l.id + ":" + k)));
   paint(); setTimeout(paint, 700); setTimeout(paint, 2500);
   $$(".sc").forEach((b) => (b.onclick = () => go(+b.dataset.i)));
   $("#addclips").onclick = () => pick(null); $("#addscene").onclick = () => { P.scenes.splice(sel + 1, 0, { id: uid(), dur: 4, backdrop: "plain", layers: [] }); sel++; changed(true); go(sel); };
 }
-let soon; strip.soon = () => { clearTimeout(soon); soon = setTimeout(() => { const b = $$(".sc")[sel]; if (b && P) { thumb($("canvas", b), P, scene(), player.view(scene()), 120); $("span", b).textContent = scene().dur.toFixed(1) + "s"; } }, 250); };
+let soon; strip.soon = () => { clearTimeout(soon); soon = setTimeout(() => { const b = $$(".sc")[sel]; if (b && P) { thumb($("canvas", b), P, scene(), player.view(scene()), 120, (l, k) => player.el(l.id + ":" + k)); $("span", b).textContent = scene().dur.toFixed(1) + "s"; } }, 250); };
 function go(i) { stopPlay(); sel = i; layer = null; player.opt.selected = null; player.seek(P.scenes.slice(0, i).reduce((n, s) => n + s.dur, 0) + 0.001); marks(); panel(); }
 
 let target = null;
@@ -147,7 +150,7 @@ async function takeFiles(files) {
     Object.assign(s, { media: m, start: 0, dur, dim: s.dim ?? (s.layers.length ? 0.2 : 0) }); first ??= proj.scenes.indexOf(s);
     upload(m, f).then((reason) => {
       save(proj.id); if (reason && !notes.has(reason)) { notes.add(reason); toast(`${f.name}: ${reason}`); }
-      if (m.asset) for (const p of projects()) { let hit = false; for (const x of [...(p.script?.media || []), ...p.scenes.flatMap((q) => [q.media, q.cover?.media])]) if (x?.id === m.id && !x.asset) { x.asset = m.asset; hit = true; } if (hit) save(p.id); }
+      shareAsset(m);
     });
   }
   target = null; if (P === proj && first !== null) { changed(true); go(first); }
@@ -225,30 +228,35 @@ function panel() {
   if (tab === "scene") box.innerHTML = `<div class="row" style="margin-top:8px"><button class="go" data-a="media">${s.media ? "Replace clip" : "Add a clip or photo"}</button>${s.media ? `<button data-a="nomedia">Remove</button>` : ""}</div>${s.media ? `<p class="note" style="margin-top:8px;overflow-wrap:anywhere">${esc(s.media.name)}</p>` : ""}
     ${s.media?.kind === "video" ? range("scene.start", "Start from", s.start || 0, 0, Math.max(0.1, (s.media.length || 60) - 0.5), 0.1, "s") : ""}${range("scene.dur", "Length", s.dur, 0.5, s.media?.kind === "video" ? Math.max(0.5, (s.media.length || 60) - (s.start || 0)) : 30, 0.1, "s")}
     ${s.media ? pct("scene.dim", "Darken behind words", s.dim || 0) + (s.media.kind === "video" ? pct("scene.volume", "Clip sound", s.volume ?? 1) : "") + pickOne("scene.fit", "Fit", [["fill", "Fill the frame"], ["whole", "Show it all"]], s.fit || "fill") + pct("scene.focusX", "Move left or right", s.focusX ?? 0.5) + pickOne("scene.motion", "Slow zoom", [["none", "None"], ["in", "Zoom in"], ["out", "Zoom out"]], s.motion || "none") : pickOne("scene.backdrop", "Background", [["plain", "Plain"], ["window", "Window light"], ["sun", "Sun"], ["arch", "Arches"]], s.backdrop)}
-    ${pickOne("scene.enter", "How it starts", [["cut", "Straight cut"], ["fade", "Fade in"], ["zoom", "Quick zoom"]], s.enter || "cut")}
+    ${pickOne("scene.enter", "How it starts", [["cut", "Straight cut"], ["fade", "Fade in"], ["zoom", "Quick zoom"], ["slide", "Slide across"], ["push", "Push up"], ["flash", "Flash"], ["wipe", "Before and after wipe"]], s.enter || "cut")}
     ${coverFields(s)}<h3>This scene</h3><div class="row"><button data-a="left"${sel ? "" : " disabled"}>Move earlier</button><button data-a="right"${sel < P.scenes.length - 1 ? "" : " disabled"}>Move later</button><button data-a="split">Split here</button><button data-a="dup">Duplicate</button><button data-a="del"${P.scenes.length > 1 ? "" : " disabled"}>Delete</button></div>
     <h3>End card</h3><div class="row"><button data-a="endcard">${P.scenes.some((x) => x.end) ? "Refresh my end card" : "Add my end card"}</button></div><h3>Music for the whole video</h3>${P.music ? `<p class="note" style="overflow-wrap:anywhere">${esc(P.music.name)}</p>${pct("music.volume", "Music volume", P.music.volume)}<button data-a="nomusic">Remove music</button>` : `<button data-a="music">Add music</button><p class="note" style="margin-top:6px">Only use music you have the rights to.</p>`}`;
-  if (tab === "text") box.innerHTML = `<div class="row" style="margin-top:8px"><button data-add="key">Big word</button><button data-add="small">Small words</button><button data-add="caption">Captions</button><button class="go" data-a="speech">Captions from speech</button></div><div class="lay" style="margin-top:12px">${s.layers.map((x) => `<button data-layer="${x.id}" aria-pressed="${x.id === layer}">${esc(x.text.split("\n")[0] || "Empty")}</button>`).join("") || `<p class="note">No words on this scene yet.</p>`}</div>
-    ${l ? `<label>Words<textarea id="f-text" data-k="layer.text">${esc(l.text)}</textarea></label>${l.anim === "words" && timed(s, l) ? `<p class="note">Each line shows when you say it. Press Enter to split a line. Check names and numbers.</p><div class="row" style="margin-top:8px"><button data-a="copywords">Copy all the words</button></div>` : l.anim === "words" ? `<p class="note">Each line shows on its own, spread evenly across the scene. Check it against what you say.</p>` : ""}<label>Second language, optional<input id="f-second" data-k="layer.second" value="${esc(l.second || "")}" placeholder="For example, Chinese"></label>
+  if (tab === "text") box.innerHTML = `<div class="row" style="margin-top:8px"><button data-add="key">Big word</button><button data-add="small">Small words</button><button data-add="caption">Captions</button><button class="go" data-a="speech">Captions from speech</button></div><h3>Moving effects</h3><div class="row"><button data-add="mix">Mixed title</button><button data-add="search">Search bar</button><button data-add="pin">Map pin</button><button data-add="cards">Photo cards</button><button data-add="spot">Close-up spot</button></div><div class="lay" style="margin-top:12px">${s.layers.map((x) => `<button data-layer="${x.id}" aria-pressed="${x.id === layer}">${esc(nameOf(x))}</button>`).join("") || `<p class="note">No words on this scene yet.</p>`}</div>
+    ${l && ["cards", "spot"].includes(l.role) ? fxFields(l) : l ? `<label>Words<textarea id="f-text" data-k="layer.text">${esc(l.text)}</textarea></label>${l.anim === "words" && timed(s, l) ? `<p class="note">Each line shows when you say it. Press Enter to split a line. Check names and numbers.</p><div class="row" style="margin-top:8px"><button data-a="copywords">Copy all the words</button></div>` : l.anim === "words" ? `<p class="note">Each line shows on its own, spread evenly across the scene. Check it against what you say.</p>` : ""}<label>Second language, optional<input id="f-second" data-k="layer.second" value="${esc(l.second || "")}" placeholder="For example, Chinese"></label>
     ${pickOne("layer.font", "Font", [["", "Same as style"], ...FONTS], l.font || "")}${range("layer.size", "Size", l.size || ROLE_SIZE[l.role], 30, 340, 2)}<div class="two">${colour("layer.color", "Colour", l.color || (l.accent ? P.style.accent : P.style.text))}<label class="tick" style="margin-top:36px"><input type="checkbox" id="f-accent" data-k="layer.accent"${l.accent ? " checked" : ""}>Highlight</label></div>
-    ${pickOne("layer.align", "Line up", [["left", "Left"], ["center", "Centre"], ["right", "Right"]], l.align)}${pickOne("layer.anim", "How it appears", [["rise", "Rise up"], ["fade", "Fade in"], ["words", "One line at a time"], ["none", "Already there"]], l.anim)}<div class="row" style="margin-top:14px"><button data-a="dellayer">Delete words</button></div>` : s.layers.length ? `<p class="note" style="margin-top:12px">Tap words on the video to edit them. Drag to move them.</p>` : ""}`;
+    ${pickOne("layer.align", "Line up", [["left", "Left"], ["center", "Centre"], ["right", "Right"]], l.align)}${pickOne("layer.anim", "How it appears", [["rise", "Rise up"], ["fade", "Fade in"], ["words", "One line at a time"], ["pop", "Pop in, word by word"], ["count", "Count up the number"], ["none", "Already there"]], l.anim)}${l.anim === "words" ? `<label class="tick"><input type="checkbox" id="f-hot" data-k="layer.hot"${l.hot ? " checked" : ""}>Light up each word as you say it</label>` : ""}${s.media ? `<label class="tick"><input type="checkbox" id="f-behind" data-k="layer.behind"${l.behind ? " checked" : ""}>Put behind the person</label>${l.behind ? `<p class="note">Works on clips and photos with a person in them. The first time takes a moment to load.</p>` : ""}` : ""}${l.role === "mix" ? `<p class="note" style="margin-top:8px">Put *stars* round the words you want big.</p>` : ""}<div class="row" style="margin-top:14px"><button data-a="dellayer">Delete words</button></div>` : s.layers.length ? `<p class="note" style="margin-top:12px">Tap words on the video to edit them. Drag to move them.</p>` : ""}`;
   if (tab === "style") { box.innerHTML = `<h3>Pick a style</h3>${styleFields(P.style)}<div class="row" style="margin-top:16px"><button data-a="tobrand">Save as my brand</button>${state.brand ? `<button data-a="frombrand">Use my brand</button>` : ""}</div>`; styleThumbs(box); }
   if (tab === "plan") box.innerHTML = planFields(P) + `<h3>Try another version</h3><p class="note">Makes a linked copy you can change, then compare on the Results page.</p><button data-a="version" style="margin-top:8px">Make a version</button>`;
   if (tab === "ai") { box.innerHTML = aiPanel(); wireAi(box); }
   wire(box, { project: P, scene: s, layer: l, style: P.style, music: P.music, cover: s.cover }, (k) => {
     if (k === "cover.start") player.seek(P.scenes.slice(0, sel).reduce((n, x) => n + x.dur, 0));
     if (k === "scene.start") { s.dur = Math.min(s.dur, Math.max(0.5, s.media.length - s.start)); player.seek(P.scenes.slice(0, sel).reduce((n, x) => n + x.dur, 0)); }
+    if (k === "layer.behind") { changed(true); return panel(); }
     if (k === "layer.text" && l.cues) l.cues = retime(l.cues, l.text);
     if (k === "layer.accent") { delete l.color; } if (k === "layer.font" && !l.font) delete l.font;
     if (k === "project.facts") return changed(false); changed(false); if (k === "layer.anim" || k === "layer.accent") panel();
-    if (k === "layer.text") { const b = $(`[data-layer="${layer}"]`); if (b) b.textContent = l.text.split("\n")[0] || "Empty"; }
+    if (k === "layer.text") { const b = $(`[data-layer="${layer}"]`); if (b) b.textContent = nameOf(l); }
   });
   $$("[data-style]", box).forEach((b) => (b.onclick = () => { P.style = copy(STYLES.find((x) => x.id === b.dataset.style)); changed(true); panel(); }));
   $$("[data-layer]", box).forEach((b) => (b.onclick = () => { stopPlay(); layer = b.dataset.layer; panel(); player.paint(); }));
-  $$("[data-add]", box).forEach((b) => (b.onclick = () => { stopPlay(); const r = b.dataset.add, n = { id: uid(), role: r, text: { key: "Big word", small: "small words", caption: "type what you say\none line at a time" }[r], x: 0.5, y: { key: 0.35, small: 0.45, caption: 0.62 }[r], align: "center", anim: r === "caption" ? "words" : "rise" }; s.layers.push(n); layer = n.id; changed(true); panel(); player.paint(); }));
+  $$("[data-add]", box).forEach((b) => (b.onclick = () => { stopPlay(); const r = b.dataset.add, n = { id: uid(), role: r, text: { key: "Big word", small: "small words", caption: "type what you say\none line at a time", mix: "a home *worth* seeing", search: "a home near the park", pin: "Street or area name", cards: "Photo cards", spot: "" }[r], x: 0.5, y: { key: 0.35, small: 0.45, caption: 0.62, mix: 0.3, search: 0.36, pin: 0.5, cards: 0.6, spot: 0.28 }[r], ...(r === "cards" ? { pics: clipsOf(P).filter((c) => c.media.kind === "image").slice(0, 6).map((c) => c.media) } : r === "spot" ? { x: 0.28, tx: 0.6, ty: 0.55, pics: [] } : {}), align: "center", anim: r === "caption" ? "words" : "rise" }; s.layers.push(n); layer = n.id; changed(true); panel(); player.paint(); }));
+  if ($("#fx-add")) $("#fx-add").onclick = () => pickPhotos((ms) => { l.pics = l.role === "spot" ? [ms[0]] : [...(l.pics || []), ...ms].slice(0, 8); changed(true); panel(); });
+  $$("[data-unpic]", box).forEach((b) => (b.onclick = () => { l.pics.splice(+b.dataset.unpic, 1); changed(true); panel(); }));
   if ($("#f-cover")) $("#f-cover").onchange = (e) => { const c = clipsOf(P).find((x) => x.media.id === e.target.value); keepScript(P); if (c) s.cover = { media: c.media, start: 0 }; else delete s.cover; changed(true); panel(); };
   $$("[data-a]", box).forEach((b) => (b.onclick = () => act(b.dataset.a)));
 }
+const nameOf = (l) => l.text.split("\n")[0] || { spot: "Close-up spot", cards: "Photo cards" }[l.role] || "Empty";
+const fxFields = (l) => `<h3>Photos</h3><div class="row">${(l.pics || []).map((m, i) => `<button data-unpic="${i}">Remove ${esc(m.name.slice(0, 18))}</button>`).join("")}<button class="go" id="fx-add">${l.role === "spot" ? (l.pics?.length ? "Change photo" : "Choose a photo") : "Add photos"}</button></div>${l.role === "spot" ? `<label>Label, optional<input id="f-text" data-k="layer.text" value="${esc(l.text)}"></label>${pct("layer.tx", "Points at, left to right", l.tx ?? 0.5)}${pct("layer.ty", "Points at, top to bottom", l.ty ?? 0.6)}` : `<p class="note" style="margin-top:8px">Three or more photos keep gliding past.</p>`}${range("layer.scale", "Size", l.scale || 1, 0.5, 2, 0.1, "x")}${range("layer.delay", "Wait before it appears", l.delay || 0, 0, 5, 0.1, "s")}<div class="row" style="margin-top:14px"><button data-a="dellayer">Delete effect</button></div>`;
 const coverFields = (s) => { const list = clipsOf(P).filter((c) => c.media.id !== s.media?.id); return !s.media || (!list.length && !s.cover) ? "" : `<label>Show over the voice<select id="f-cover">${opts([["", "Nothing, show this clip"], ...list.map((c) => [c.media.id, c.media.name])], s.cover?.media.id || "")}</select></label>${s.cover?.media.kind === "video" ? range("cover.start", "Start b-roll from", s.cover.start || 0, 0, Math.max(0.1, (s.cover.media.length || 60) - 0.5), 0.1, "s") : ""}`; };
 function act(a) {
   const s = scene(), move = (d) => { P.scenes.splice(sel, 1); sel += d; P.scenes.splice(sel, 0, s); changed(true); go(sel); };
@@ -309,14 +317,14 @@ function makeVersion(p, h) {
   if (h) useHookOn(n, h); state.projects[n.id] = n; save(n.id); pid = n.id; route(); toast("This is the new version. The first one is unchanged.");
 }
 /** Runs one request to Claude behind a dialog with a Stop button. */
-async function withClaude(title, job) {
-  stopPlay(); commit(); const proj = P, ctl = new AbortController(); let result = null, problem = "";
+async function withClaude(title, job, src = P) {
+  if (P) { stopPlay(); commit(); } const proj = src, page = at, ctl = new AbortController(); let result = null, problem = "";
   dlg.innerHTML = `<h2>${title}</h2><p id="aimsg" role="status" style="margin-top:10px">Starting</p><progress></progress><p class="note" style="margin-top:10px">This can take a minute or two.</p><div class="row"><button id="shut">Stop</button></div>`;
   dlg.showModal(); $("#shut").onclick = () => dlg.close(); dlg.onclose = () => { ctl.abort(); dlg.onclose = null; };
   const say = (t) => { if ($("#aimsg")) $("#aimsg").textContent = t; };
   try { const m = await gather(proj, say, ctl.signal); if (m) { say("Claude is thinking"); result = await job(m, ctl.signal); } } catch (e) { if (e?.code !== "cancelled") { problem = why(e); console.error("Claude:", e); } }
   const stopped = ctl.signal.aborted; dlg.onclose = null; if (dlg.open) dlg.close(); if (problem) toast(problem);
-  return stopped || P !== proj ? null : result;
+  return stopped || (P || proj) !== proj || at !== page ? null : result;
 }
 const list = (v) => (Array.isArray(v) ? v : []).filter((x) => typeof x === "string" && x.trim()).map((x) => x.trim().slice(0, 240));
 const tidyHook = (h, source) => ({ type: HOOK_TYPES[h?.type] ? h.type : "claim", text: String(h?.text || "").trim().slice(0, 70), line: Number.isInteger(h?.line) ? h.line : null, say: String(h?.say || "").trim().slice(0, 120), why: String(h?.why || "").trim().slice(0, 160), stray: strayNumbers(`${h?.text} ${h?.say || ""}`, source) });
@@ -358,7 +366,7 @@ function exportDialog() {
   dlg.innerHTML = `<h2>Save ${esc(P.title)}</h2><p class="note" style="margin-top:6px">${gone ? "Some clips aren't on this device, so they will be missing from the file. " : ""}Making a video takes as long as it plays: about ${Math.ceil(total(P))} seconds. Keep this page in front until it finishes.</p>${beforePosting()}<progress id="prog" max="1" value="0" hidden></progress><p id="exmsg" role="status" style="margin-top:10px"></p><div class="row"><button class="go" id="mk">Make video</button><button id="pic">Save this frame as a picture</button><button id="shut">Close</button></div>`;
   dlg.showModal(); const msg = $("#exmsg");
   $("#shut").onclick = () => dlg.close(); dlg.onclose = () => { ctl?.abort(); player?.seek(0); dlg.onclose = null; };
-  $("#pic").onclick = () => { const f = FORMATS[P.format], c = document.createElement("canvas"), a = sceneAt(P, player.time); c.width = f.w; c.height = f.h; draw(c.getContext("2d"), P, a.scene, a.t, player.view(a.scene), { still: true }); c.toBlob(async (b) => (msg.textContent = b ? await download(name + ".png", b) : "Couldn't make the picture."), "image/png"); };
+  $("#pic").onclick = () => { const f = FORMATS[P.format], c = document.createElement("canvas"), a = sceneAt(P, player.time); c.width = f.w; c.height = f.h; draw(c.getContext("2d"), P, a.scene, a.t, player.view(a.scene), { still: true, pic: (l, i) => player.el(l.id + ":" + i) }); c.toBlob(async (b) => (msg.textContent = b ? await download(name + ".png", b) : "Couldn't make the picture."), "image/png"); };
   $("#mk").onclick = async (e) => {
     if (result) return (msg.textContent = await download(`${name}.${result.ext}`, result.blob));
     e.target.disabled = $("#pic").disabled = true; $("#prog").hidden = false; ctl = new AbortController(); msg.textContent = "Making your video";
@@ -367,50 +375,80 @@ function exportDialog() {
   };
 }
 
-// Timetable -----------------------------------------------------------
-let month = new Date(new Date().getFullYear(), new Date().getMonth(), 1);
+// Calendar ------------------------------------------------------------
+let month = new Date(new Date().getFullYear(), new Date().getMonth(), 1), calMode = "month", week = new Date(), only = "all";
+const monday = (d) => { const x = new Date(d.getFullYear(), d.getMonth(), d.getDate()); x.setDate(x.getDate() - ((x.getDay() + 6) % 7)); return x; };
 function viewTimetable() {
-  const start = new Date(month); start.setDate(1 - ((month.getDay() + 6) % 7)); const today = day(new Date()), by = {};
-  planned().forEach((p) => (by[p.postAt.slice(0, 10)] ??= []).push(p));
-  const chip = (p, t) => `<button class="chip ${p.format}${p.status === "posted" ? " posted" : ""}" draggable="true" data-p="${esc(p.id)}" title="${esc(p.title)}">${t ? new Date(p.postAt).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) + " " : ""}${esc(p.title)}</button>`;
-  const weeks = Math.ceil((((month.getDay() + 6) % 7) + new Date(month.getFullYear(), month.getMonth() + 1, 0).getDate()) / 7), loose = projects().filter((p) => !p.postAt && p.status !== "posted"), next = planned().filter((p) => p.status !== "posted").slice(0, 8);
-  main.innerHTML = `<section class="band"><div class="top" style="margin:0"><h1>${month.toLocaleString([], { month: "long", year: "numeric" })}</h1><div class="row"><button id="prev" aria-label="Previous month">Back</button><button id="now">Today</button><button id="next" aria-label="Next month">Next</button><button class="go" id="plan">Plan a post</button></div></div>${loose.length ? `<h3>Not planned yet. Drag onto a day, or tap to set a time</h3><div class="tray" style="margin:0">${loose.map((p) => chip(p)).join("")}</div>` : ""}</section>
-  <section class="sec plan"><div class="cal">${["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].map((d) => `<b>${d}</b>`).join("")}${Array.from({ length: weeks * 7 }, (_, i) => { const d = new Date(start); d.setDate(start.getDate() + i); const k = day(d); return `<div class="day${d.getMonth() !== month.getMonth() ? " off" : ""}${k === today ? " now" : ""}" data-d="${k}"><button class="num" aria-label="Plan a post on ${esc(d.toDateString())}">${d.getDate()}</button>${(by[k] || []).map((p) => chip(p, true)).join("")}</div>`; }).join("")}</div>
-  <div><h2>Coming up</h2>${next.length ? `<ul class="up">${next.map((p) => `<li><b>${esc(p.title)}</b><br><span class="note">${esc(nice(p.postAt))}${p.platforms?.length ? ", " + esc(p.platforms.join(", ")) : ""}</span><div class="row" style="margin-top:6px"><button data-open="${esc(p.id)}">Edit</button><button data-done="${esc(p.id)}">Mark as posted</button></div></li>`).join("")}</ul>` : `<p class="note" style="margin-top:8px">Nothing planned. Pick a day to add a post.</p>`}
-  <h3>Phone and computer reminders</h3><p class="note">Adds your planned posts to your own calendar app, with an alert for each, so you are reminded even when this page is closed. Do it again after you change the plan.</p><button id="ics" style="margin-top:10px"${next.length ? "" : " disabled"}>Add to my calendar</button></div></section>`;
-  const shift = (n) => { month = new Date(month.getFullYear(), month.getMonth() + n, 1); viewTimetable(); };
-  $("#prev").onclick = () => shift(-1); $("#next").onclick = () => shift(1); $("#now").onclick = () => { month = new Date(new Date().getFullYear(), new Date().getMonth(), 1); viewTimetable(); };
-  $("#plan").onclick = () => planDialog(null, today); $("#ics").onclick = async () => toast(await download("posting-plan.ics", ics()));
-  $$("[data-open]").forEach((b) => (b.onclick = () => open(b.dataset.open))); $$("[data-done]").forEach((b) => (b.onclick = () => done(b.dataset.done)));
-  $$("[data-p]").forEach((b) => { b.onclick = (e) => { e.stopPropagation(); planDialog(b.dataset.p); }; b.ondragstart = (e) => e.dataTransfer.setData("text/plain", b.dataset.p); });
+  const wk = calMode === "week", start = monday(wk ? week : month), today = day(new Date()), by = {}, show = (p) => only === "all" || p.format === only;
+  planned().filter(show).forEach((p) => (by[p.postAt.slice(0, 10)] ??= []).push(p));
+  const chip = (p, t) => `<button class="chip ${p.format}${p.status === "posted" ? " posted" : ""}" draggable="true" data-p="${esc(p.id)}" title="${esc(p.title)}"><canvas></canvas><span>${t ? `<i>${new Date(p.postAt).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}</i> ` : ""}${esc(p.title)}</span></button>`;
+  const count = wk ? 7 : 7 * Math.ceil((((month.getDay() + 6) % 7) + new Date(month.getFullYear(), month.getMonth() + 1, 0).getDate()) / 7), loose = projects().filter((p) => !p.postAt && p.status !== "posted" && show(p)), next = planned().filter((p) => p.status !== "posted").slice(0, 6), last = new Date(start); last.setDate(start.getDate() + 6);
+  const title = wk ? `${start.toLocaleDateString([], { day: "numeric", month: "short" })} to ${last.toLocaleDateString([], { day: "numeric", month: "short", year: "numeric" })}` : month.toLocaleString([], { month: "long", year: "numeric" });
+  main.innerHTML = `<section class="band"><div class="top" style="margin:0"><h1>${title}</h1><div class="row"><button id="prev" aria-label="Previous ${calMode}">Back</button><button id="now">Today</button><button id="next" aria-label="Next ${calMode}">Next</button><button class="go" id="plan">Plan a post</button></div></div>
+    <div class="top" style="margin:16px 0 0"><div class="row" role="group" aria-label="Show">${[["all", "All"], ["reel", "Reels"], ["post", "Posts"], ["story", "Stories"], ["video", "Videos"]].map(([k, n]) => `<button class="tag ${k}" data-only="${k}" aria-pressed="${only === k}">${n}</button>`).join("")}</div><div class="row" role="group" aria-label="View">${[["month", "Month"], ["week", "Week"]].map(([k, n]) => `<button data-mode="${k}" aria-pressed="${calMode === k}">${n}</button>`).join("")}</div></div>
+    ${loose.length ? `<h3>Not planned yet. Drag onto a day, or tap to set a time</h3><div class="tray" style="margin:0">${loose.map((p) => chip(p)).join("")}</div>` : ""}</section>
+  <section class="sec plan"><div class="cal${wk ? " week" : ""}">${["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].map((d) => `<b>${d}</b>`).join("")}${Array.from({ length: count }, (_, i) => { const d = new Date(start); d.setDate(start.getDate() + i); const k = day(d); return `<div class="day${!wk && d.getMonth() !== month.getMonth() ? " off" : ""}${k === today ? " now" : ""}" data-d="${k}"><button class="num" aria-label="Plan a post on ${esc(d.toDateString())}">${d.getDate()}</button>${(by[k] || []).map((p) => chip(p, true)).join("")}</div>`; }).join("")}</div>
+  <div><h2>Coming up</h2>${next.length ? `<ul class="up">${next.map((p) => `<li><b>${esc(p.title)}</b><br><span class="note">${esc(nice(p.postAt))}${p.platforms?.length ? ", " + esc(p.platforms.join(", ")) : ""}</span><div class="row" style="margin-top:6px"><button data-open="${esc(p.id)}">Edit</button><button data-done="${esc(p.id)}">Mark as posted</button></div></li>`).join("")}</ul>` : `<p class="note" style="margin-top:8px">Nothing planned. Pick a day to add a post.</p>`}<div class="row" style="margin-top:14px"><a class="btn" href="#ready">Ready to post</a><a class="btn" href="#reminders">Reminders</a></div></div></section>`;
+  const shift = (n) => { if (wk) week = new Date(week.getFullYear(), week.getMonth(), week.getDate() + 7 * n); else month = new Date(month.getFullYear(), month.getMonth() + n, 1); viewTimetable(); };
+  $("#prev").onclick = () => shift(-1); $("#next").onclick = () => shift(1); $("#now").onclick = () => { week = new Date(); month = new Date(week.getFullYear(), week.getMonth(), 1); viewTimetable(); };
+  $$("[data-only]").forEach((b) => (b.onclick = () => { only = b.dataset.only; viewTimetable(); })); $$("[data-mode]").forEach((b) => (b.onclick = () => { if (b.dataset.mode === "week" && calMode !== "week") { const n = new Date(); week = n.getMonth() === month.getMonth() && n.getFullYear() === month.getFullYear() ? n : month; } else if (b.dataset.mode === "month" && wk) month = new Date(week.getFullYear(), week.getMonth(), 1); calMode = b.dataset.mode; viewTimetable(); }));
+  $("#plan").onclick = () => planDialog(null, today);
+  $$("[data-open]").forEach((b) => (b.onclick = () => openBest(b.dataset.open))); $$("[data-done]").forEach((b) => (b.onclick = () => done(b.dataset.done)));
+  $$("[data-p]").forEach((b) => { paintThumb($("canvas", b), state.projects[b.dataset.p], 220); b.onclick = (e) => { e.stopPropagation(); planDialog(b.dataset.p); }; b.ondragstart = (e) => e.dataTransfer.setData("text/plain", b.dataset.p); });
   $$(".day").forEach((d) => {
     d.onclick = () => planDialog(null, d.dataset.d); d.ondragover = (e) => { e.preventDefault(); d.classList.add("over"); }; d.ondragleave = () => d.classList.remove("over");
-    d.ondrop = (e) => { e.preventDefault(); const p = state.projects[e.dataTransfer.getData("text/plain")]; if (!p) return; p.postAt = d.dataset.d + "T" + (p.postAt?.slice(11) || "19:00"); if (p.status === "posted") p.status = "ready"; save(p.id); viewTimetable(); toast(`${p.title}: ${nice(p.postAt)}`); };
+    d.ondrop = (e) => { e.preventDefault(); const p = state.projects[e.dataTransfer.getData("text/plain")]; if (!p) return; p.postAt = d.dataset.d + "T" + (p.postAt?.slice(11) || "19:00"); if (p.status === "posted") p.status = "ready"; p.updated = Date.now(); save(p.id); viewTimetable(); toast(`${p.title}: ${nice(p.postAt)}`); };
   });
 }
-function done(id) { const p = state.projects[id], was = p.status; p.status = "posted"; save(id); refresh(); due(); toast("Marked as posted", "Undo", () => { p.status = was; save(id); refresh(); }); }
+const isSlides = (p) => ["post", "story"].includes(p.format) && p.scenes.some((s) => s.slide);
+/** Slides open in the designer; everything else opens in the video editor. */
+function openBest(id) { const p = state.projects[id]; if (!isSlides(p)) return open(id); editSlides(p); const h = p.format === "story" ? "story" : "carousel"; location.hash === "#" + h ? route() : (location.hash = h); }
+function viewReady() {
+  const list = projects().filter((p) => p.status !== "posted" && (p.status === "ready" || p.postAt)).sort((a, b) => (a.postAt || "9").localeCompare(b.postAt || "9"));
+  main.innerHTML = `<section class="band"><h1>Ready to post</h1><p style="margin-top:8px;max-width:62ch">Save the file, copy the caption, post it in the app, then mark it as posted.</p></section><section class="sec">${list.length ? `<div class="set">${list.map((p) => `<article class="res" data-id="${esc(p.id)}"><button data-x="open" aria-label="Open ${esc(p.title)}"><canvas></canvas></button><div><b>${esc(p.title)}</b><p class="note">${FORMATS[p.format].name}, ${p.postAt ? esc(nice(p.postAt)) : "no date yet"}${p.platforms?.length ? ", " + esc(p.platforms.join(", ")) : ""}</p><p class="cap">${esc(p.caption || "No caption yet.")}</p><div class="row"><button data-x="copy"${p.caption ? "" : " disabled"}>Copy caption</button>${isSlides(p) ? `<button data-x="pics">Save pictures</button>` : `<button data-x="open">Open to save video</button>`}<button data-x="plan">${p.postAt ? "Change time" : "Set a time"}</button><button data-x="done">Mark as posted</button></div></div></article>`).join("")}</div>` : `<p class="empty">Nothing here yet. Give a post a date on the calendar, or set its status to ready.</p>`}</section>`;
+  $$(".res").forEach((c) => { const p = state.projects[c.dataset.id]; paintThumb($("canvas", c), p, 220); c.onclick = (e) => { const x = e.target.closest("[data-x]")?.dataset.x; if (x === "open") openBest(p.id); if (x === "copy") copyText(p.caption, "Caption"); if (x === "pics") savePictures(p); if (x === "plan") planDialog(p.id); if (x === "done") done(p.id); }; });
+}
+const copyText = (t, what) => navigator.clipboard.writeText(t || "").then(() => toast(`${what} copied`), () => toast(`Couldn't copy. Select the ${what.toLowerCase()} and copy it instead.`));
+/** One slide as a picture, or all of them in a zip. */
+async function savePictures(p, only) {
+  const f = FORMATS[p.format], base = (p.title || "slides").replace(/[^\p{L}\p{N} _-]/gu, "").trim() || "slides", files = [], scenes = p.scenes.map((s, i) => [s, i]).filter(([, i]) => only === undefined || i === only); await loadFonts(p); let missing = 0;
+  for (const [s, i] of scenes) { const v = s.cover || s, m = v.media ? await loadMedia(v.media, v.start || 0.05) : null; if (v.media && !m) missing++; const c = document.createElement("canvas"); c.width = f.w; c.height = f.h; const pics = await layerPics(s); draw(c.getContext("2d"), p, s, Math.min(1.2, s.dur / 2), m, { still: true, pic: (l, k) => pics.get(l.id + ":" + k) }); const b = await new Promise((r) => c.toBlob(r, "image/png")); if (!b) return toast("Couldn't make the picture."); files.push([`${base} ${i + 1}.png`, b]); }
+  const said = files.length === 1 ? await download(files[0][0], files[0][1]) : await download(base + ".zip", zip(await Promise.all(files.map(async ([n, b]) => [n, new Uint8Array(await b.arrayBuffer())])))); toast(missing ? `${said}. ${missing} ${missing === 1 ? "photo isn't" : "photos aren't"} on this device, so ${missing === 1 ? "it is" : "they are"} missing.` : said);
+}
+const layerPics = async (s) => new Map((await Promise.all(s.layers.flatMap((l) => (l.pics || []).map(async (m, i) => { if (!stills.has(m.id + 0)) stills.set(m.id + 0, loadMedia(m, 0.05)); return [l.id + ":" + i, await stills.get(m.id + 0)]; })))).filter((x) => x[1]));
+/** Asks for photos or clips and adds them without making scenes. */
+function pickPhotos(then) {
+  const input = document.createElement("input"); input.type = "file"; input.accept = "image/*"; input.multiple = true; input.id = "photofiles"; input.hidden = true; $("#photofiles")?.remove(); document.body.append(input);
+  input.onchange = async () => { const files = [...input.files].filter((f) => f.type.startsWith("image/")); input.remove(); const ms = []; for (const f of files) { const m = await addFile(f); if (await loadMedia(m)) { ms.push(m); upload(m, f).then((reason) => { if (reason) toast(`${f.name}: ${reason}`); shareAsset(m); }); } else toast(`This browser can't open ${f.name}. Try a JPG or PNG.`); } if (ms.length) then(ms); };
+  input.click();
+}
+function shareAsset(m) { if (m.asset) for (const p of projects()) { let hit = false; for (const x of mediaIn(p)) if (x.id === m.id) { if (!x.asset) x.asset = m.asset; hit = true; } if (hit) save(p.id); } }
+function done(id) { const p = state.projects[id], was = p.status; p.updated = Date.now(); p.status = "posted"; save(id); refresh(); due(); toast("Marked as posted", "Undo", () => { p.status = was; save(id); refresh(); }); }
 function planDialog(id, date) {
   if (!id && date === day(new Date()) && new Date().getHours() >= 19) date = day(new Date(Date.now() + 864e5));
   const p = id ? copy(state.projects[id]) : { title: "", format: "reel", status: "idea", remind: 30, platforms: [], caption: "", postAt: date + "T19:00" };
-  dlg.innerHTML = `<h2>${id ? "Plan this post" : "Plan a post"}</h2><label>Name<input id="f-title" data-k="project.title" value="${esc(p.title)}" placeholder="What is it about?"></label>${id ? "" : pickOne("project.format", "Type", Object.entries(FORMATS).map(([k, f]) => [k, f.name]), p.format)}${planFields(p)}<div class="row"><button class="go" id="ok">Save</button>${id ? `<button id="edit">Open in editor</button>${p.postAt ? `<button id="unplan">Take off timetable</button>` : ""}` : ""}<button id="shut">Cancel</button></div>`;
+  const planning = id && !p.postAt; if (planning) p.postAt = day(new Date(Date.now() + (new Date().getHours() >= 19 ? 864e5 : 0))) + "T19:00";
+  dlg.innerHTML = `<h2>${id ? "Plan this post" : "Plan a post"}</h2><label>Name<input id="f-title" data-k="project.title" value="${esc(p.title)}" placeholder="What is it about?"></label>${id ? "" : pickOne("project.format", "Type", Object.entries(FORMATS).map(([k, f]) => [k, f.name]), p.format)}${planFields(p)}<div class="row"><button class="go" id="ok">Save</button>${id ? "" : `<button id="okgo">Save and design it</button>`}${id ? `<button id="edit">Open in editor</button>${p.postAt && !planning ? `<button id="unplan">Take off timetable</button>` : ""}` : ""}<button id="shut">Cancel</button></div>`;
   wire(dlg, { project: p }, () => {}); dlg.showModal(); dlg.onclose = null;
   const keep = () => { p.title = p.title.trim() || "Untitled " + FORMATS[p.format].name.toLowerCase(); p.updated = Date.now(); if (id) state.projects[id] = p; else return newProject(null, { ...p }); save(id); return p; };
   $("#ok").onclick = () => { keep(); dlg.close(); refresh(); due(); }; $("#shut").onclick = () => dlg.close();
-  if (id) { $("#edit").onclick = () => { keep(); dlg.close(); open(id); }; if ($("#unplan")) $("#unplan").onclick = () => { p.postAt = null; keep(); dlg.close(); refresh(); }; }
+  if ($("#okgo")) $("#okgo").onclick = () => { const q = keep(); if (["post", "story"].includes(q.format)) { q.scenes = starter("house", q.format === "story" ? 4 : 5).map((v) => layoutSlide(v, { uid, format: q.format })); save(q.id); } dlg.close(); openBest(q.id); };
+  if (id) { $("#edit").onclick = () => { if (planning) p.postAt = null; keep(); dlg.close(); openBest(id); }; if ($("#unplan")) $("#unplan").onclick = () => { p.postAt = null; keep(); dlg.close(); refresh(); }; }
 }
 function ics() {
   const t = (s) => String(s).replace(/\\/g, "\\\\").replace(/\r?\n/g, "\\n").replace(/[,;]/g, (c) => "\\" + c), f = (d) => day(d).replace(/-/g, "") + "T" + pad(d.getHours()) + pad(d.getMinutes()) + "00";
   // Calendar files allow 75 bytes a line, so longer lines are folded.
   const fold = (l) => { const e = new TextEncoder(); let out = "", n = 0; for (const c of l) { const b = e.encode(c).length; if (n + b > 73) { out += "\r\n "; n = 1; } out += c; n += b; } return out; };
   const now = new Date(), stamp = now.toISOString().replace(/[-:]|\.\d+/g, "");
-  return ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Studio//Posting plan//EN", ...planned().filter((p) => p.status !== "posted" && new Date(p.postAt) > now).flatMap((p) => { const d = new Date(p.postAt); return ["BEGIN:VEVENT", `UID:${p.id}@studio`, `DTSTAMP:${stamp}`, `SEQUENCE:${Math.floor(p.updated / 60000)}`, `DTSTART:${f(d)}`, `DTEND:${f(new Date(+d + 9e5))}`, `SUMMARY:${t("Post: " + p.title)}`, `DESCRIPTION:${t([p.platforms?.join(", "), p.caption].filter(Boolean).join("\n"))}`, "BEGIN:VALARM", "ACTION:DISPLAY", `DESCRIPTION:${t("Time to post " + p.title)}`, `TRIGGER:-PT${p.remind ?? 30}M`, "END:VALARM", "END:VEVENT"]; }), "END:VCALENDAR"].map(fold).join("\r\n") + "\r\n";
+  return ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Studio//Posting plan//EN", ...planned().filter((p) => p.status !== "posted" && new Date(p.postAt) > now).flatMap((p) => { const d = new Date(p.postAt); return ["BEGIN:VEVENT", `UID:${p.id}@studio`, `DTSTAMP:${stamp}`, `SEQUENCE:${Math.floor(p.updated / 60000)}`, `DTSTART:${f(d)}`, `DTEND:${f(new Date(+d + 9e5))}`, `SUMMARY:${t("Post: " + p.title)}`, `DESCRIPTION:${t([p.platforms?.join(", "), p.caption].filter(Boolean).join("\n"))}`, "BEGIN:VALARM", "ACTION:DISPLAY", `DESCRIPTION:${t("Time to post " + p.title)}`, `TRIGGER:-PT${p.remind ?? 30}M`, "END:VALARM", "END:VEVENT"]; }), ...state.reminders.filter((r) => !r.done && new Date(r.at) > now).flatMap((r) => ["BEGIN:VEVENT", `UID:${r.id}@studio`, `DTSTAMP:${stamp}`, `SEQUENCE:${Math.floor(Date.now() / 60000)}`, `DTSTART:${f(new Date(r.at))}`, `DTEND:${f(new Date(+new Date(r.at) + 9e5))}`, `SUMMARY:${t(r.text)}`, ...(repeatRule[r.repeat] || []), "BEGIN:VALARM", "ACTION:DISPLAY", `DESCRIPTION:${t(r.text)}`, "TRIGGER:PT0M", "END:VALARM", "END:VEVENT"]), "END:VCALENDAR"].map(fold).join("\r\n") + "\r\n";
 }
-const snooze = {};
+const snooze = {}, repeatRule = { daily: ["RRULE:FREQ=DAILY"], weekly: ["RRULE:FREQ=WEEKLY"] };
+const calendarFile = async () => toast(await download("posting-plan.ics", ics()));
 function due() {
-  const now = Date.now(), p = planned().find((x) => x.status !== "posted" && +new Date(x.postAt) - (x.remind ?? 30) * 6e4 <= now && (snooze[x.id] || 0) < now), box = $("#due");
-  if (!p) return (box.textContent = ""); const key = p.id + p.postAt + p.title; if (box.dataset.key === key && box.childElementCount) return; box.dataset.key = key;
-  box.innerHTML = `<span>${new Date(p.postAt) < now ? "Did you post this?" : "Coming up:"} ${esc(p.title)}, ${esc(nice(p.postAt))}</span><button data-x="open">Open</button><button data-x="done">Mark as posted</button><button data-x="later">Remind me in an hour</button>`;
-  box.onclick = (e) => { const x = e.target.dataset.x; if (x === "open") open(p.id); if (x === "done") done(p.id); if (x === "later") { snooze[p.id] = Date.now() + 36e5; due(); } };
+  const now = Date.now(), all = agenda(projects(), state.reminders), late = all.filter((x) => x.at <= now), x = late.find((y) => (snooze[y.id] || 0) < now), box = $("#due"), n = $("#bell"); n.textContent = late.length || ""; n.hidden = !late.length; n.setAttribute("aria-label", `${late.length} due`);
+  if (!x) { box.textContent = ""; return; } const key = x.id + x.when + x.title; if (box.dataset.key === key && box.childElementCount) return; box.dataset.key = key;
+  box.innerHTML = `<span>${x.kind === "note" ? "Reminder:" : x.when < now ? "Did you post this?" : "Coming up:"} ${esc(x.title)}, ${esc(nice(x.when))}</span>${x.kind === "post" ? `<button data-x="open">Open</button><button data-x="done">Mark as posted</button>` : `<button data-x="tick">Done</button>`}<button data-x="later">Remind me in an hour</button>`;
+  box.onclick = (e) => { const a = e.target.dataset.x; if (a === "open") openBest(x.id); if (a === "done") done(x.id); if (a === "tick") { finish(x.r); save("reminders"); refresh(); due(); } if (a === "later") { snooze[x.id] = Date.now() + 36e5; due(); } };
 }
 setInterval(due, 20000);
 
@@ -425,8 +463,10 @@ function viewBrand() {
 }
 
 // Moving around -------------------------------------------------------
-const resultsPage = () => viewResults({ main, state, esc, paint: paintThumb, save, open });
-const views = { results: resultsPage, projects: viewProjects, timetable: viewTimetable, brand: viewBrand, editor: viewEditor, hooks: hooksPage };
+const resultsPage = () => viewResults({ main, state, esc, paint: paintThumb, save, open: openBest });
+const makerHelp = { main, $, $$, esc, opts, state, save, uid, copy, paint: paintThumb, newProject, open: (id) => open(id), plan: (p) => planDialog(p.id), savePictures, pickPhotos, withClaude, toast, copyText };
+const remindPage = () => viewReminders({ main, $, $$, esc, opts, nice, state, save, uid, open: openBest, done, toast, calendarFile, refresh: () => { due(); refresh(); } });
+const views = { carousel: () => viewMaker("post", makerHelp), story: () => viewMaker("story", makerHelp), ready: viewReady, reminders: remindPage, results: resultsPage, projects: viewProjects, timetable: viewTimetable, brand: viewBrand, editor: viewEditor, hooks: hooksPage };
 let at = null;
 // Hook vault ----------------------------------------------------------
 function hooksPage() { return viewHooks({ main, state, esc, opts,
@@ -443,10 +483,10 @@ function route() {
   let h = location.hash.slice(1); if (!views[h] || (h === "editor" && !state.projects[pid])) h = "projects";
   if (dlg.open) dlg.close();
   if (player) { clearTimeout(histTimer); player.stop(); player = null; } P = null; main.ondrop = main.ondragover = null; at = h;
-  $$("nav a").forEach((a) => (a.hash === "#" + (h === "editor" ? "projects" : h) ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current")));
+  $$("nav a").forEach((a) => (a.hash === "#" + (h === "editor" ? "projects" : h) ? (a.setAttribute("aria-current", "page"), a.parentElement.scrollTo?.({ left: a.offsetLeft - 60 })) : a.removeAttribute("aria-current")));
   views[h](); scrollTo(0, 0);
 }
-const refresh = () => { if (at === "projects") listProjects(); if (at === "timetable") viewTimetable(); };
+const refresh = () => { if (at === "projects") listProjects(); if (at === "timetable") viewTimetable(); if (at === "ready") viewReady(); if (at === "reminders") remindPage(); };
 addEventListener("hashchange", route);
 addEventListener("keydown", (e) => {
   if (!P || dlg.open || e.target.closest("input,textarea,select")) return;
@@ -458,6 +498,6 @@ window.claude?.hot?.snapshot(() => ({ pid, project: P && copy(P) }));
 const boot = (d = {}) => {
   if (d.project && (state.projects[d.pid]?.updated || 0) < d.project.updated) { state.projects[d.pid] = d.project; save(d.pid); } if (d.pid) pid = d.pid;
   route(); due(); $("#saved").textContent = saveText();
-  connect((what) => { $("#saved").textContent = saveText(); if (what === "projects") { if (!dlg.open && !document.activeElement?.closest("#find")) refresh(); due(); } if (what === "hooks" && at === "hooks" && !main.contains(document.activeElement)) hooksPage(); if (what === "brand" && at === "brand" && !main.contains(document.activeElement)) viewBrand(); });
+  connect((what) => { $("#saved").textContent = saveText(); if (what === "projects" || what === "reminders") { if (!dlg.open && !document.activeElement?.closest("#find,#r-form")) refresh(); due(); if (what === "projects" && ["carousel", "story"].includes(at) && !dlg.open && !main.contains(document.activeElement)) views[at](); } if (what === "hooks" && at === "hooks" && !main.contains(document.activeElement)) hooksPage(); if (what === "brand" && at === "brand" && !main.contains(document.activeElement)) viewBrand(); });
 };
 window.claude?.hot?.ready ? window.claude.hot.ready(boot) : boot(window.claude?.hot?.data);

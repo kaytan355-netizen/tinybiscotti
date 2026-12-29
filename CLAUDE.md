@@ -13,8 +13,12 @@ It is a claude.ai artifact, "My studio", made of plain JavaScript modules in `si
 ## Files
 - `app.js` pages and editor. `engine.js` draws a frame. `player.js` plays and records. `store.js` saves. `speech.js` captions, on the device.
 - `prompts.js` what Claude is asked. `plan.js` checks answers and makes scenes; it also holds the editing styles. `assist.js` calls Claude.
+- `slides.js` slide layouts, looks, checks and zip. `maker.js` the carousel and story designer. `remind.js` reminders. `cutout.js` and `person/` put words behind a person, on the device.
 - `results.js` compares versions. `hooks.js` hook vault. `data.js` formats, fonts, looks and templates.
 
 ## Test
 - `npm test` for the logic.
-- `NODE_PATH=$(npm root -g) node test/browser.mjs <clips folder> <screenshots folder>` for the whole flow. It needs `talk.webm` (14s, with sound) and `kitchen.webm` (6s). Claude's answers are stand-ins, so it doesn't judge the writing.
+- `NODE_PATH=$(npm root -g) node test/browser.mjs <clips folder> <screenshots folder>` for the video flow, `browser2.mjs` for the designer, calendar and reminders, `browser3.mjs` for motion. Run them at the same time. They need `talk.webm` (14s, with sound), `kitchen.webm` (6s), `person.png` and `house.jpg`. Claude's answers are stand-ins, so it doesn't judge the writing.
+
+## Design direction
+Avoid what typical agent posts do: big SOLD stamps, pale text on busy photos, clashing colours, headshots and stickers over the room. The photo leads; status is a small tag; colours come from the photo or a white page.

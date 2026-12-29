@@ -36,6 +36,16 @@ export const TEMPLATES = [
     ...["living room", "kitchen", "bedroom", "the view"].map((t, i) => S(3, ["window", "sun", "arch", "window"][i], [T("small", t, 0.7, { size: 84 })])), END] },
   { id: "advice", name: "Agent advice", format: "reel", style: "bold", scenes: [
     S(3, "sun", [T("key", "Before you sell, check this", 0.34, { size: 116 })]), S(10, "window", [T("caption", "type what you say\none line at a time", 0.68)]), END] },
+  { id: "search", name: "Search opener", format: "reel", style: "clean", scenes: [
+    S(4, "window", [T("small", "are you looking for", 0.34, { stack: false, size: 64, anim: "pop" }), T("search", "a home near the park", 0.42)]), S(4, "arch", [T("key", "I found one", 0.24, { size: 116, anim: "pop" })]), END] },
+  { id: "pin", name: "On the map", format: "reel", style: "poster", scenes: [
+    S(4, "sun", [T("pin", "Street or area name", 0.5)]), { ...S(4, "window", [T("key", "10 minutes to the station", 0.3, { size: 130, anim: "count" })]), enter: "push" }, END] },
+  { id: "title", name: "Title behind you", format: "reel", style: "bold", scenes: [
+    S(4, "sun", [T("mix", "what this *home* really has", 0.27, { behind: true })]), { ...S(8, "window", [T("caption", "type what you say\none line at a time", 0.68, { hot: true })]), enter: "flash" }, END] },
+  { id: "cards", name: "Photo cards", format: "reel", style: "soft", scenes: [
+    S(5, "window", [T("mix", "every *room* in one minute", 0.22), T("cards", "Photo cards", 0.58, { pics: [] })]), { ...S(4, "arch", [T("key", "come and see it", 0.3, { size: 120, anim: "pop" })]), enter: "slide" }, END] },
+  { id: "before", name: "Before and after", format: "reel", style: "clean", scenes: [
+    S(3, "plain", [T("key", "before", 0.24, { anim: "none" })]), { ...S(4, "window", [T("key", "after", 0.24, { anim: "none" })]), enter: "wipe" }, END] },
   { id: "sold", name: "Just sold", format: "story", style: "poster", scenes: [
     S(4, "arch", [T("key", "Sold", 0.36, { size: 240 }), T("small", "project or street name", 0.48)]), END] },
   { id: "talk", name: "Talking to camera", format: "reel", style: "editorial", scenes: [
@@ -66,4 +76,4 @@ export const TEMPLATES = [
     S(5, "window", [T("small", "in this video", 0.38), T("key", "Your title", 0.52)]),
     S(10, "plain", [T("caption", "type what you say here\none line at a time", 0.84)])] },
 ];
-export const ROLE_SIZE = { small: 76, key: 176, caption: 84 };
+export const ROLE_SIZE = { small: 76, key: 176, caption: 84, mix: 150, search: 50, pin: 50, spot: 34, rows: 46 };

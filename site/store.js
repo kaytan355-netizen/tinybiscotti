@@ -2,11 +2,11 @@
 const KEY = "studio.v1";
 const read = () => { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch { return {}; } };
 const local = read();
-export const state = { projects: local.projects || {}, brand: local.brand || null, hooks: local.hooks || {}, cloud: "connecting" };
+export const state = { projects: local.projects || {}, brand: local.brand || null, reminders: local.reminders || [], hooks: local.hooks || {}, cloud: "connecting" };
 const dirty = new Set(local.dirty || []), busy = new Set();
 let db = null, assets = null, downloads = null, loaded = false, timer = 0, onChange = () => {};
 
-const keep = () => { try { localStorage.setItem(KEY, JSON.stringify({ projects: state.projects, brand: state.brand, hooks: state.hooks, dirty: [...dirty] })); } catch { /* storage full or blocked */ } };
+const keep = () => { try { localStorage.setItem(KEY, JSON.stringify({ projects: state.projects, brand: state.brand, reminders: state.reminders, hooks: state.hooks, dirty: [...dirty] })); } catch { /* storage full or blocked */ } };
 const status = () => (state.cloud === "off" ? "Saved in this browser only" : state.cloud === "error" ? "Not saved to Claude yet. Kept in this browser" : dirty.size || busy.size ? "Saving" : state.cloud === "connecting" ? "Connecting" : "Saved");
 export const saveText = status;
 
@@ -25,7 +25,7 @@ async function flush() {
   for (const id of [...dirty]) {
     if (busy.has(id)) continue;
     dirty.delete(id); busy.add(id);
-    const ref = id === "brand" ? db.doc("settings/brand") : db.doc("projects/" + id), body = id === "brand" ? state.brand : state.projects[id];
+    const ref = id === "brand" || id === "reminders" ? db.doc("settings/" + id) : db.doc("projects/" + id), body = id === "brand" ? state.brand : id === "reminders" ? { list: state.reminders } : state.projects[id];
     try { body ? await ref.set(JSON.parse(JSON.stringify(body))) : await ref.delete(); state.cloud = "on"; }
     catch (e) { dirty.add(id); state.cloud = "error"; if (e?.code === "unavailable" || e?.code === "resource_exhausted") { clearTimeout(timer); timer = setTimeout(flush, 6000); } }
     busy.delete(id);
@@ -54,6 +54,7 @@ export async function connect(cb) {
     const next = {}; for (const d of snap.docs) next[d.id] = { ...JSON.parse(JSON.stringify(d.data())), id: d.id, ...(starring.has(d.id) ? { fav: state.hooks[d.id]?.fav } : {}) };
     if (!snap.metadata.fromCache || snap.docs.length) { state.hooks = next; keep(); onChange("hooks"); }
   }, () => {});
+  db.doc("settings/reminders").onSnapshot((s) => { if (s.exists && !dirty.has("reminders") && !busy.has("reminders")) { const l = JSON.parse(JSON.stringify(s.data()))?.list; state.reminders = Array.isArray(l) ? l : []; keep(); onChange("reminders"); } }, () => {});
   db.doc("settings/brand").onSnapshot((s) => { if (s.exists && !dirty.has("brand") && !busy.has("brand")) { state.brand = JSON.parse(JSON.stringify(s.data())); keep(); onChange("brand"); } }, dead);
 }
 

@@ -1,6 +1,7 @@
 // Plays a project in the preview, and records it to a video file.
 import { draw, sceneAt, total, loadFonts } from "./engine.js";
 import { mediaUrl } from "./store.js";
+import { loadCutout, cutoutReady, cutout } from "./cutout.js";
 
 export function loadMedia(m, start = 0) {
   return mediaUrl(m).then((url) => new Promise((ok) => {
@@ -28,7 +29,8 @@ export class Player {
       old?.el?.pause?.(); const slot = { id: m.id, el: null }; this.els.set(key, slot);
       jobs.push(loadMedia(m, start).then((el) => { slot.el = el; el ? this.missing.delete(key) : this.missing.add(key); if (this.p === p && !this.playing) this.paint(); }));
     };
-    for (const s of p.scenes) { if (s.media) need(s.id, s.media, s.start || 0); if (s.cover) need(s.id + ":b", s.cover.media, s.cover.start || 0); }
+    for (const s of p.scenes) { if (s.media) need(s.id, s.media, s.start || 0); if (s.cover) need(s.id + ":b", s.cover.media, s.cover.start || 0); for (const l of s.layers) (l.pics || []).forEach((m, i) => need(l.id + ":" + i, m, 0)); }
+    if (!cutoutReady() && p.scenes.some((s) => s.layers.some((l) => l.behind))) jobs.push(loadCutout().catch((e) => { console.error("Cut-out:", e); this.onCutFail?.(); }));
     if (p.music) need("music", p.music, 0);
     for (const [k, v] of this.els) if (!want.has(k)) { v.el?.pause?.(); this.els.delete(k); this.missing.delete(k); }
     await Promise.all([...jobs, loadFonts(p)]);
@@ -39,8 +41,11 @@ export class Player {
   view(s) { return (s.cover && this.el(s.id + ":b")) || this.el(s.id); }
   paint() {
     if (!this.p) return;
-    const a = sceneAt(this.p, this.time), quiet = this.playing || this.recording;
-    this.boxes = draw(this.ctx, this.p, a.scene, a.t, this.view(a.scene), { guide: this.opt.guide && !this.recording, selected: quiet ? null : this.opt.selected, still: !quiet });
+    const a = sceneAt(this.p, this.time), quiet = this.playing || this.recording, el = this.view(a.scene);
+    if (quiet && this.last && this.last !== a.scene.id) { const c = (this.prev ??= document.createElement("canvas")); c.width = this.canvas.width; c.height = this.canvas.height; c.getContext("2d").drawImage(this.canvas, 0, 0); this.hasPrev = true; }
+    if (!quiet) this.hasPrev = false; this.last = quiet ? a.scene.id : null;
+    let person = null; if (el && a.scene.layers.some((l) => l.behind)) try { person = cutout(el); } catch (e) { console.error("Cut-out:", e); }
+    this.boxes = draw(this.ctx, this.p, a.scene, a.t, el, { pic: (l, i) => this.el(l.id + ":" + i), person, prev: this.hasPrev ? this.prev : null, guide: this.opt.guide && !this.recording, selected: quiet ? null : this.opt.selected, still: !quiet });
     this.onTick?.(this.time, a);
   }
   seek(time) {

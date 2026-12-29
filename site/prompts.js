@@ -1,5 +1,5 @@
 // What Claude is asked. Change one prompt at a time, raise its version, and run `npm test`.
-export const VERSIONS = { hooks: "hooks-v1", plan: "plan-v1", repurpose: "repurpose-v1" };
+export const VERSIONS = { hooks: "hooks-v1", plan: "plan-v2", repurpose: "repurpose-v2", slides: "slides-v1" };
 const RULES = `Rules that always apply:
 - You are working for a property agent. A wrong claim in an advert can get them into trouble.
 - Use only facts found in <said> or <facts>. Never invent or round numbers, prices, sizes, distances, awards, scarcity or results.
@@ -20,6 +20,8 @@ const SCENES = `Each scene is one of:
 - Speech: {"lines":[3,4],"cover":"C2","text":""}. "lines" are line numbers from <said>, in playing order. "cover" is an optional clip shown while the voice carries on.
 - A silent shot: {"clip":"C2","start":0,"seconds":3,"text":"Corner unit, facing the park"}.
 "text" is optional on-screen text, 8 words or fewer. Leave it "" when the captions already say it.
+"effect" is optional and sets how that text moves: "big" mixes large and small words (put *stars* round the word to make large), "search" types it into a search bar, "pin" drops a map pin with it (only for a place that was named), "count" counts up to a number in it (only a number that was given). Use at most three in a video, never the same one twice running.
+"move" is optional and sets how the scene starts: "cut", "fade", "zoom", "slide", "push", "flash" or "wipe". Mostly cut. Use "wipe" only between a before and an after.
 Drop filler, repeats and false starts. Never join lines so that the meaning changes. Never put a cover over a line that asks the viewer to look at what is on screen.`;
 
 export const hooksPrompt = (m) => `Write 5 opening hooks for a short property video. The hook is the on-screen text in the first 3 seconds that makes someone stop scrolling.
@@ -68,3 +70,29 @@ ${SCENES}
 "caption" is what goes under the post: 2 to 4 short sentences ending in one clear next step.
 
 Reply with only JSON: {"pieces":[{"format":"reel","title":"","type":"question","hook":"","hookLine":1,"scenes":[],"caption":""}],"notes":[]}`;
+
+/** Carousels and stories. `structure` is the order of slides the agent chose, or null. */
+export const slidesPrompt = (m) => `Write a ${m.format === "story" ? "vertical Instagram story people tap through" : "swipe post (carousel) for Instagram"} with exactly ${m.count} slides.
+
+${RULES}
+
+<topic>
+${clean(m.topic) || "Not given. Work it out from the photos and facts, and claim only what they show."}
+</topic>
+${material(m)}
+
+Goal: ${m.goal[0]}. ${m.goal[1]}
+${m.structure ? `Follow this order, one slide each:\n${m.structure.map((s, i) => `${i + 1}. ${s.head} (layout "${s.layout}")`).join("\n")}\nRewrite each heading in your own words for this topic.` : "Choose the order that suits the topic. Slide 1 makes someone stop. The last slide asks for one clear next step."}
+
+Layouts: "cover" full photo, "photo" photo above words, "text" words only, "list" rows of facts under a photo, "cta" call to action.
+- "head": 8 words or fewer. "body": 25 words or fewer, or "". "kicker": a label of 3 words or fewer, or "".
+- "photo": the id of the clip that best fits, or null. Use each photo once if you can.
+- "rows": for "list" only, up to 6 pairs such as ["Size","1,076 sq ft"]. Leave a fact out if it wasn't given.
+- If a slide says who the home suits, describe how they would use it, such as "you work from home". Never describe who they are.
+- Write like a thoughtful person, not an advert. No capitals for emphasis, no "stunning", "dream home", "must-see", "rare gem" or "hurry". Pick one specific thing the photo shows over a general compliment.
+- Put a status such as Just listed, Sold or Rented only in the cover's "kicker", and only if the topic or facts say so.
+- Each slide should make the next one worth seeing.${m.format === "story" ? " One slide should ask a question people can reply to." : ""}
+"caption" is what goes under the post: 2 to 4 short sentences ending in one clear next step.
+Put facts the agent should add in "notes".
+
+Reply with only JSON: {"title":"","slides":[{"layout":"cover","kicker":"","head":"","body":"","photo":"C1","rows":[]}],"caption":"","notes":[]}`;
