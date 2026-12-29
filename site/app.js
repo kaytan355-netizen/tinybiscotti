@@ -6,10 +6,13 @@ import { transcribe, stopListening, retime, LANGUAGES } from "./speech.js";
 import { viewHooks, HOOK_TYPES } from "./hooks.js";
 import { viewResults } from "./results.js";
 import { EDITS, editStyle, clipsOf, linesOf, checkPlan, buildScenes, hookScene, endCard, missingDetails, strayNumbers, mediaIn } from "./plan.js";
-import { hooksPrompt, planPrompt, repurposePrompt, VERSIONS } from "./prompts.js";
+import { hooksPrompt, planPrompt, repurposePrompt, partsPrompt, VERSIONS } from "./prompts.js";
 import { gather, claude, why } from "./assist.js";
 import { viewMaker, editSlides } from "./maker.js";
-import { zip, starter, layoutSlide } from "./slides.js";
+import { viewPlanner } from "./planner.js";
+import { PILLARS } from "./ideas.js";
+import { splitLines, markPart, HOOK_MAX } from "./plan.js";
+import { zip, starter, GALLERY, layoutSlide } from "./slides.js";
 import { viewReminders, agenda, finish } from "./remind.js";
 
 const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)];
@@ -219,7 +222,7 @@ const colour = (k, name, v) => `<label>${name}<br><input type="color" id="f-${k.
 const styleFields = (s) => `<div class="styles">${STYLES.map((x) => `<button data-style="${x.id}" aria-label="${x.name}" aria-pressed="${x.id === s.id}" title="${x.name}"><canvas></canvas></button>`).join("")}</div>
   ${pickOne("style.head", "Big word font", FONTS, s.head)}${pickOne("style.body", "Other words font", FONTS, s.body)}<label class="tick"><input type="checkbox" id="f-italic" data-k="style.italic"${s.italic ? " checked" : ""}>Big words in italics</label><label class="tick"><input type="checkbox" id="f-box" data-k="style.box"${s.box ? " checked" : ""}>Box behind words</label><label class="tick"><input type="checkbox" id="f-shadow" data-k="style.shadow"${s.shadow ? " checked" : ""}>Soft shadow</label>
   <div class="two">${colour("style.text", "Words", s.text)}${colour("style.accent", "Highlight", s.accent)}${colour("style.bgA", "Background top", s.bgA)}${colour("style.bgB", "Background bottom", s.bgB)}</div>`;
-const planFields = (p) => `<label>When to post<input type="datetime-local" id="f-postAt" data-k="project.postAt" value="${esc(p.postAt || "")}"></label>${pickOne("project.remind", "Remind me", REMIND, p.remind ?? 30)}${pickOne("project.status", "Status", Object.entries(STATUS), p.status)}
+const planFields = (p) => `${p.brief ? `<div class="flag" style="margin-top:14px"><b>${esc(p.brief.hook)}</b><p style="margin-top:4px">${esc(p.brief.film)}</p></div>` : ""}<label>When to post<input type="datetime-local" id="f-postAt" data-k="project.postAt" value="${esc(p.postAt || "")}"></label>${pickOne("project.remind", "Remind me", REMIND, p.remind ?? 30)}${pickOne("project.status", "Status", Object.entries(STATUS), p.status)}
   <h3>Where</h3><div class="two">${PLATFORMS.map((x) => `<label class="tick"><input type="checkbox" data-pf="${x}"${p.platforms?.includes(x) ? " checked" : ""}>${x}</label>`).join("")}</div><label>Caption<textarea id="f-caption" data-k="project.caption" placeholder="What goes under the post">${esc(p.caption)}</textarea></label><div class="row" style="margin-top:8px"><button data-copycap>Copy caption</button></div>`;
 
 function panel() {
@@ -287,7 +290,7 @@ function wire(box, things, after) {
 function styleThumbs(box) { $$("[data-style]", box).forEach((b) => paintThumb($("canvas", b), { format: "post", style: STYLES.find((x) => x.id === b.dataset.style), scenes: [{ dur: 3, backdrop: "window", layers: [{ role: "key", text: "Aa", x: 0.5, y: 0.3, size: 340 }, { role: "small", text: b.title, x: 0.5, y: 0.72, size: 170 }] }] }, 180)); }
 
 // AI tab ---------------------------------------------------------------
-let aiPick = { edit: EDITS[0].id, target: 30 }, aiNotes = [];
+let aiPick = { edit: EDITS[0].id, target: 30, parts: 3 }, aiNotes = [];
 /** Remembers every clip and spoken line before the scenes are cut up, so a new plan can still use all of them. */
 function keepScript(p) { p.script = { lines: linesOf(p).map(({ media, s, e, text }) => ({ media, s, e, text })), media: clipsOf(p).map((c) => c.media) }; }
 function setEnd(p) { p.scenes = p.scenes.filter((s) => !s.end); if (state.brand?.name) p.scenes.push(endCard(state.brand, { uid, format: p.format })); }
@@ -300,11 +303,12 @@ function aiPanel() {
     <h3>Edit it for me</h3><div class="ideas" role="group" aria-label="Editing style">${EDITS.map((e) => `<button data-edit="${e.id}" aria-pressed="${aiPick.edit === e.id}"><b>${e.name}</b><small>${e.about}</small></button>`).join("")}</div><label>Length<select id="f-target">${opts([[15, "About 15 seconds"], [30, "About 30 seconds"], [45, "About 45 seconds"], [60, "About 60 seconds"]], aiPick.target)}</select></label>
     <div class="row" style="margin-top:12px"><button class="go" data-ai="plan"${clips.length ? "" : " disabled"}>Edit my video</button></div><p class="note" style="margin-top:6px">Replaces the scenes. Undo brings them back.</p>
     <h3>One shoot, three posts</h3><p class="note">Makes a reel, a story and a swipe post as new projects. This one stays as it is.</p><button data-ai="three" style="margin-top:8px"${clips.length ? "" : " disabled"}>Make three posts</button>
+    <h3>Long or training video</h3><p class="note">Turns one talk into a series. Each part gets a label, and all but the last point to the next one.</p><label>Split into<select id="f-parts">${opts([2, 3, 4, 5].map((n) => [n, n + " parts"]), aiPick.parts)}</select></label><div class="row" style="margin-top:8px"><button data-ai="parts"${lines.length > 1 ? "" : " disabled"}>Split by topic</button><button data-ai="even"${lines.length > 1 ? "" : " disabled"}>Split by length</button></div>${lines.length > 1 ? "" : `<p class="note" style="margin-top:6px">This needs your words first. Add the video, then use Read what I say.</p>`}
     ${aiNotes.length ? `<h3>Check these</h3><ul class="checks">${aiNotes.map((n) => `<li>${esc(n)}</li>`).join("")}</ul>` : ""}`;
 }
 function wireAi(box) {
-  $$("[data-edit]", box).forEach((b) => (b.onclick = () => { aiPick.edit = b.dataset.edit; panel(); })); $("#f-target").onchange = (e) => (aiPick.target = +e.target.value);
-  $$("[data-ai]", box).forEach((b) => (b.onclick = () => ({ hooks: writeHooks, plan: editForMe, three: makeThree })[b.dataset.ai]()));
+  $$("[data-edit]", box).forEach((b) => (b.onclick = () => { aiPick.edit = b.dataset.edit; panel(); })); $("#f-target").onchange = (e) => (aiPick.target = +e.target.value); $("#f-parts").onchange = (e) => (aiPick.parts = +e.target.value);
+  $$("[data-ai]", box).forEach((b) => (b.onclick = () => ({ hooks: writeHooks, plan: editForMe, three: makeThree, parts: () => makeParts(true), even: () => makeParts(false) })[b.dataset.ai]()));
   $$("[data-use]", box).forEach((b) => (b.onclick = () => { useHookOn(P, P.ai.hooks[b.dataset.use]); changed(true); go(0); toast("Hook added to the start."); }));
   $$("[data-ver]", box).forEach((b) => (b.onclick = () => makeVersion(P, P.ai.hooks[b.dataset.ver])));
 }
@@ -335,6 +339,7 @@ async function writeHooks() {
   keepScript(P); P.ai = { hooks, prompt: VERSIONS.hooks }; changed(false); commit(); panel();
 }
 async function editForMe() {
+  if (P.scenes[0]?.hook && (!P.scenes[0].media || P.scenes[0].dur > HOOK_MAX) && P.hookText && clipsOf(P).length) useHookOn(P, { type: P.hookType, text: P.hookText, line: linesOf(P)[0]?.n ?? null }); // a planned hook gets real footage behind it
   const style = editStyle(aiPick.edit), target = aiPick.target, opening = P.scenes[0]?.hook ? P.scenes[0] : null, end = state.brand?.name ? 4 : 0;
   const r = await withClaude("Editing your video", async (m, signal) => ({ m, a: await claude(planPrompt({ ...m, style, target: Math.max(8, Math.round(target - (opening?.dur || 0) - end)), hook: opening && P.hookText }), m.images, signal) })); if (!r) return;
   const c = checkPlan(r.a, { ...r.m, style, target: Math.max(8, target - (opening?.dur || 0) - end) }); if (!c.scenes.length) return toast("Claude's plan didn't match your clips, so nothing was changed. Try again.");
@@ -353,8 +358,31 @@ async function makeThree() {
     const stray = [...new Set([...(h?.stray || []), ...strayNumbers(p.caption, r.m.source)])]; notes.push(...c.problems.map((t) => `${FORMATS[p.format].name}. ${t}`), ...(stray.length ? [`${FORMATS[p.format].name}: check "${stray.join(", ")}". It isn't in what you said or your facts.`] : []));
   }
   if (!made.length) return toast("Claude's ideas didn't match your clips. Try again."); aiNotes = notes; save(from.id); panel();
-  dlg.innerHTML = `<h2>${made.length === 1 ? "One post is ready" : `${made.length} posts are ready`}</h2><p class="note" style="margin-top:6px">They're saved in Projects, each with a caption. Play each one before you post.</p><div class="ideas" style="margin-top:14px">${made.map((p) => `<button data-go="${p.id}"><b>${esc(p.title)}</b><small>${FORMATS[p.format].name}, ${Math.round(total(p))} seconds</small></button>`).join("")}</div>${notes.length ? `<h3>Check these</h3><ul class="checks">${notes.map((n) => `<li>${esc(n)}</li>`).join("")}</ul>` : ""}<div class="row"><button id="shut">Stay here</button></div>`;
+  showMade(made, notes);
+}
+function showMade(made, notes, series) {
+  dlg.innerHTML = `<h2>${made.length === 1 ? "One post is ready" : `${made.length} ${series ? "parts" : "posts"} are ready`}</h2><p class="note" style="margin-top:6px">They're saved in Projects${series ? "" : ", each with a caption"}. Play each one before you post.</p><div class="ideas" style="margin-top:14px">${made.map((p) => `<button data-go="${p.id}"><b>${esc(p.title)}</b><small>${FORMATS[p.format].name}, ${Math.round(total(p))} seconds</small></button>`).join("")}</div>${notes.length ? `<h3>Check these</h3><ul class="checks">${notes.map((n) => `<li>${esc(n)}</li>`).join("")}</ul>` : ""}<div class="row">${series ? `<button class="go" id="daily">Plan one a day from tomorrow</button>` : ""}<button id="shut">Stay here</button></div>`;
   dlg.showModal(); $("#shut").onclick = () => dlg.close(); $$("[data-go]", dlg).forEach((b) => (b.onclick = () => { dlg.close(); pid = b.dataset.go; route(); }));
+  if (series) $("#daily").onclick = () => { made.forEach((p, i) => { const d = new Date(); d.setDate(d.getDate() + 1 + i); p.postAt = day(d) + "T19:00"; save(p.id); }); dlg.close(); toast(`Planned from ${nice(made[0].postAt)}`); };
+}
+/** One long talk becomes a series. With Claude it breaks by topic; without, by length at the ends of sentences. */
+async function makeParts(smart) {
+  const from = P, count = aiPick.parts; let r = null;
+  if (smart) { r = await withClaude("Splitting your video", async (m, signal) => ({ m, a: await claude(partsPrompt({ ...m, count }), m.images, signal) })); if (!r) return; }
+  else r = { m: { lines: linesOf(P), clips: clipsOf(P), source: linesOf(P).map((l) => l.text).join(" ") + " " + (P.facts || "") }, a: { parts: splitLines(linesOf(P), count).map((l) => ({ scenes: [{ lines: l.map((x) => x.n) }] })) } };
+  keepScript(from); const style = editStyle(aiPick.edit), notes = list(r.a?.notes), skip = [], parts = [];
+  for (const x of (Array.isArray(r.a?.parts) ? r.a.parts : []).slice(0, count)) {
+    const c = checkPlan(x, { ...r.m, style, skip }), said = c.scenes.flatMap((s) => (s.run || []).map((l) => l.n)); if (!said.length) continue;
+    skip.push(...said); parts.push({ x, c, h: x.hook ? tidyHook({ type: "claim", text: x.hook, line: x.hookLine }, r.m.source) : null, title: String(x.title || "").replace(/\s+/g, " ").trim().slice(0, 60) });
+  }
+  if (!parts.length) return toast("Claude's plan didn't match what you said. Try again, or split by length."); if (parts.length < count) notes.push(`This made ${parts.length} ${parts.length === 1 ? "part" : "parts"}, not ${count}.`);
+  if (smart) { const time = (l) => l.reduce((n, y) => n + y.e - y.s, 0), cut = 1 - time(r.m.lines.filter((l) => skip.includes(l.n))) / time(r.m.lines); if (cut > 0.25) notes.push(`About ${Math.round(cut * 100)}% of what you said was left out. Check nothing important is missing.`); }
+  const series = uid(), made = parts.map(({ x, c, h, title }, i) => {
+    const p = newProject({ name: `${from.title}, part ${i + 1}${title ? ": " + title : ""}`.slice(0, 100), format: "reel", scenes: [] }, { style: copy(from.style), facts: from.facts || "", caption: String(x.caption || "").slice(0, 1500), edit: style.id, series, hookType: h ? h.type : null, hookText: h?.text || "", script: copy(from.script), scenes: buildScenes(c, { ...r.m, style, uid, format: "reel" }) });
+    if (h?.text) p.scenes.unshift(hookScene(h, { ...r.m, uid })); markPart(p.scenes, { n: i + 1, of: parts.length, next: parts[i + 1]?.title, uid }); setEnd(p); save(p.id);
+    const stray = [...new Set([...(h?.stray || []), ...strayNumbers(`${title} ${p.caption}`, r.m.source)])]; notes.push(...c.problems.map((t) => `Part ${i + 1}. ${t}`), ...(stray.length ? [`Part ${i + 1}: check "${stray.join(", ")}". It isn't in what you said or your facts.`] : [])); return p;
+  });
+  aiNotes = notes; save(from.id); panel(); showMade(made, notes, true);
 }
 function beforePosting() {
   const miss = missingDetails(state.brand), todo = [...(P.scenes.some((s) => s.end) ? [] : ["There is no end card with your agent details."]), ...(miss.length ? [`Missing from My brand: ${miss.join(", ")}.`] : []), "Check every price, size and number.", "Check the owner agreed to this video, and that your agency allows it."];
@@ -384,7 +412,7 @@ function viewTimetable() {
   const chip = (p, t) => `<button class="chip ${p.format}${p.status === "posted" ? " posted" : ""}" draggable="true" data-p="${esc(p.id)}" title="${esc(p.title)}"><canvas></canvas><span>${t ? `<i>${new Date(p.postAt).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}</i> ` : ""}${esc(p.title)}</span></button>`;
   const count = wk ? 7 : 7 * Math.ceil((((month.getDay() + 6) % 7) + new Date(month.getFullYear(), month.getMonth() + 1, 0).getDate()) / 7), loose = projects().filter((p) => !p.postAt && p.status !== "posted" && show(p)), next = planned().filter((p) => p.status !== "posted").slice(0, 6), last = new Date(start); last.setDate(start.getDate() + 6);
   const title = wk ? `${start.toLocaleDateString([], { day: "numeric", month: "short" })} to ${last.toLocaleDateString([], { day: "numeric", month: "short", year: "numeric" })}` : month.toLocaleString([], { month: "long", year: "numeric" });
-  main.innerHTML = `<section class="band"><div class="top" style="margin:0"><h1>${title}</h1><div class="row"><button id="prev" aria-label="Previous ${calMode}">Back</button><button id="now">Today</button><button id="next" aria-label="Next ${calMode}">Next</button><button class="go" id="plan">Plan a post</button></div></div>
+  main.innerHTML = `<section class="band"><div class="top" style="margin:0"><h1>${title}</h1><div class="row"><button id="prev" aria-label="Previous ${calMode}">Back</button><button id="now">Today</button><button id="next" aria-label="Next ${calMode}">Next</button><a class="btn" href="#planner">Plan my month</a><button class="go" id="plan">Plan a post</button></div></div>
     <div class="top" style="margin:16px 0 0"><div class="row" role="group" aria-label="Show">${[["all", "All"], ["reel", "Reels"], ["post", "Posts"], ["story", "Stories"], ["video", "Videos"]].map(([k, n]) => `<button class="tag ${k}" data-only="${k}" aria-pressed="${only === k}">${n}</button>`).join("")}</div><div class="row" role="group" aria-label="View">${[["month", "Month"], ["week", "Week"]].map(([k, n]) => `<button data-mode="${k}" aria-pressed="${calMode === k}">${n}</button>`).join("")}</div></div>
     ${loose.length ? `<h3>Not planned yet. Drag onto a day, or tap to set a time</h3><div class="tray" style="margin:0">${loose.map((p) => chip(p)).join("")}</div>` : ""}</section>
   <section class="sec plan"><div class="cal${wk ? " week" : ""}">${["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].map((d) => `<b>${d}</b>`).join("")}${Array.from({ length: count }, (_, i) => { const d = new Date(start); d.setDate(start.getDate() + i); const k = day(d); return `<div class="day${!wk && d.getMonth() !== month.getMonth() ? " off" : ""}${k === today ? " now" : ""}" data-d="${k}"><button class="num" aria-label="Plan a post on ${esc(d.toDateString())}">${d.getDate()}</button>${(by[k] || []).map((p) => chip(p, true)).join("")}</div>`; }).join("")}</div>
@@ -466,7 +494,17 @@ function viewBrand() {
 const resultsPage = () => viewResults({ main, state, esc, paint: paintThumb, save, open: openBest });
 const makerHelp = { main, $, $$, esc, opts, state, save, uid, copy, paint: paintThumb, newProject, open: (id) => open(id), plan: (p) => planDialog(p.id), savePictures, pickPhotos, withClaude, toast, copyText };
 const remindPage = () => viewReminders({ main, $, $$, esc, opts, nice, state, save, uid, open: openBest, done, toast, calendarFile, refresh: () => { due(); refresh(); } });
-const views = { carousel: () => viewMaker("post", makerHelp), story: () => viewMaker("story", makerHelp), ready: viewReady, reminders: remindPage, results: resultsPage, projects: viewProjects, timetable: viewTimetable, brand: viewBrand, editor: viewEditor, hooks: hooksPage };
+/** Puts a content plan on the calendar as real projects, ready to film or design. */
+function makePosts(posts, facts, undo) {
+  const made = posts.map((x) => {
+    const slides = PILLARS[x.pillar].slides, more = { postAt: x.at, status: "idea", platforms: ["Instagram"], facts, brief: { hook: x.hook, film: x.film, slides }, hookText: x.hook }; if (x.format === "reel") { const p = newProject({ name: x.hook, format: "reel", scenes: [{ dur: 8, backdrop: "window", layers: [] }] }, more); p.scenes.unshift(hookScene({ text: x.hook }, { lines: [], clips: [], uid })); setEnd(p); save(p.id); return p; }
+    const list = starter(slides, x.format === "story" ? 4 : 5); list[0] = { ...list[0], head: x.hook }; return newProject({ name: x.hook, format: x.format, scenes: [] }, { ...more, ...(state.brand?.on ? {} : { style: copy(GALLERY) }), scenes: list.map((v) => layoutSlide(v, { uid, format: x.format })) });
+  });
+  const first = new Date(made[0].postAt), mid = new Date(made[made.length >> 1].postAt); month = new Date(mid.getFullYear(), mid.getMonth(), 1); week = first; only = "all"; location.hash = "timetable"; due();
+  setTimeout(() => toast(`${made.length} ${made.length === 1 ? "post" : "posts"} added to your calendar`, "Undo", () => { const same = made.filter((p) => state.projects[p.id]?.status === "idea"); same.forEach((p) => remove(p.id)); if (same.length === made.length) undo(); refresh(); due(); }), 60);
+}
+const plannerPage = () => viewPlanner({ main, $, $$, esc, opts, state, withClaude, toast, make: makePosts });
+const views = { planner: plannerPage, carousel: () => viewMaker("post", makerHelp), story: () => viewMaker("story", makerHelp), ready: viewReady, reminders: remindPage, results: resultsPage, projects: viewProjects, timetable: viewTimetable, brand: viewBrand, editor: viewEditor, hooks: hooksPage };
 let at = null;
 // Hook vault ----------------------------------------------------------
 function hooksPage() { return viewHooks({ main, state, esc, opts,

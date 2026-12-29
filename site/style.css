@@ -49,3 +49,5 @@ a.btn{display:inline-flex;align-items:center;color:inherit;text-decoration:none}
 @media(max-width:640px){#saved{max-width:none}.day{min-height:74px}.day .chip{height:auto;border:0;font-size:0}.day .chip span{display:none}.chip canvas{aspect-ratio:1}.week.cal{grid-template-columns:minmax(0,1fr)}.week.cal>b{display:none}.week .day{min-height:60px;flex-direction:row;flex-wrap:wrap}.week .day .chip{width:92px}nav a{padding:9px 9px;font-size:15px}}
 @media(max-width:640px){header{display:block;padding:4px 0 0}nav{padding:0 8px;justify-content:flex-start}#saved{padding:0 16px 5px}}
 .pics #m-add{border-style:dashed;flex:1 1 140px;max-width:260px}
+.idea-row{display:grid;grid-template-columns:200px 1fr auto;gap:12px 18px;align-items:start;padding:14px 0;border-bottom:1px solid var(--line)}.idea-row .when{display:grid;gap:8px}.idea-row .hookline{font-weight:600;font-size:17px}.idea-row textarea{margin-top:8px;min-height:62px}.idea-row .hookline{margin-top:0;min-height:0;field-sizing:content;line-height:1.3}
+@media(max-width:640px){.idea-row{grid-template-columns:1fr}.idea-row>.bare{justify-self:start}}

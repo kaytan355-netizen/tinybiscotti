@@ -105,3 +105,20 @@ export function endCard(brand, { uid, format = "reel" }) {
   return { id: uid(), end: true, dur: 4, backdrop: "plain", enter: "fade", layers: [row("key", str(b.name, 40), 0.36, 124), row("small", b.cea && "CEA Reg. No. " + str(b.cea, 20), 0.44, 56), row("small", str(b.phone, 30), 0.5, 72), row("small", str(b.agency, 60), 0.57, 52), row("small", b.licence && "Licence No. " + str(b.licence, 20), 0.62, 46)].filter(Boolean) };
 }
 export const missingDetails = (b) => [["name", "name"], ["cea", "CEA registration number"], ["phone", "phone number"], ["agency", "agency name"], ["licence", "agency licence number"]].filter(([k]) => !String(b?.[k] || "").trim()).map(([, n]) => n);
+
+/** Shares lines out into `count` parts of similar length, breaking at the ends of sentences and at long pauses. */
+export function splitLines(lines, count) {
+  const n = Math.min(count, lines.length), ends = []; let sum = 0; for (const l of lines) ends.push((sum += l.e - l.s));
+  const cuts = [0];
+  for (let k = 1; k < n; k++) {
+    let best = null, low = Infinity; for (let i = cuts[k - 1]; i < lines.length - (n - k); i++) { const a = lines[i], b = lines[i + 1], gap = a.media !== b.media ? 3 : b.s - a.e, cost = Math.abs(ends[i] - (sum * k) / n) + (/[.!?。！？]$/.test(a.text) ? 0 : sum * 0.12) - Math.min(3, Math.max(0, gap)) * sum * 0.01; if (cost < low) { low = cost; best = i + 1; } }
+    cuts.push(best);
+  }
+  return cuts.map((a, i) => lines.slice(a, cuts[i + 1] ?? lines.length)).filter((p) => p.length);
+}
+/** Marks a video as part of a series: a label at the start, and a card pointing to the next part. */
+export function markPart(scenes, { n, of, next, uid }) {
+  scenes[0].layers.push({ id: uid(), role: "small", text: `Part ${n} of ${of}`, x: 0.5, y: 0.15, align: "center", anim: "rise", size: 54, tag: true });
+  if (n < of) scenes.push({ id: uid(), dur: 2.5, backdrop: "plain", enter: "slide", layers: [{ id: uid(), role: "small", text: `Next, part ${n + 1}`, x: 0.5, y: 0.38, align: "center", anim: "rise", stack: true, size: 64 }, ...(next ? [{ id: uid(), role: "key", text: next, x: 0.5, y: 0.47, align: "center", anim: "pop", stack: true, size: sizeFor(next) }] : [])] });
+  return scenes;
+}

@@ -36,6 +36,12 @@ export const TEMPLATES = [
     ...["living room", "kitchen", "bedroom", "the view"].map((t, i) => S(3, ["window", "sun", "arch", "window"][i], [T("small", t, 0.7, { size: 84 })])), END] },
   { id: "advice", name: "Agent advice", format: "reel", style: "bold", scenes: [
     S(3, "sun", [T("key", "Before you sell, check this", 0.34, { size: 116 })]), S(10, "window", [T("caption", "type what you say\none line at a time", 0.68)]), END] },
+  { id: "opinion", name: "One opinion", format: "reel", style: "editorial", scenes: [
+    S(4, "window", [T("small", "your area, this year", 0.2, { size: 52 }), T("mix", "say the *one thing* you think", 0.33, { behind: true })]), { ...S(8, "arch", [T("caption", "type what you say\none line at a time", 0.68, { hot: true })]), enter: "fade" }, END] },
+  { id: "area", name: "One area, one question", format: "reel", style: "bold", scenes: [
+    S(4, "sun", [T("pin", "Your area", 0.22), T("mix", "would you *live here?*", 0.38, { stack: false })]), { ...S(8, "window", [T("caption", "type what you say\none line at a time", 0.68, { hot: true })]), enter: "push" }, END] },
+  { id: "facts", name: "Facts first", format: "reel", style: "clean", scenes: [
+    S(4, "window", [T("mix", "*Street name* and home type", 0.2, { behind: true }), T("rows", "Bedrooms | \nSize | \nPrice | ", 0.72, { stack: false })]), { ...S(4, "arch", [T("key", "the room that sold me", 0.24, { size: 104, anim: "pop" })]), enter: "slide" }, END] },
   { id: "search", name: "Search opener", format: "reel", style: "clean", scenes: [
     S(4, "window", [T("small", "are you looking for", 0.34, { stack: false, size: 64, anim: "pop" }), T("search", "a home near the park", 0.42)]), S(4, "arch", [T("key", "I found one", 0.24, { size: 116, anim: "pop" })]), END] },
   { id: "pin", name: "On the map", format: "reel", style: "poster", scenes: [

@@ -1,5 +1,5 @@
 // What Claude is asked. Change one prompt at a time, raise its version, and run `npm test`.
-export const VERSIONS = { hooks: "hooks-v1", plan: "plan-v2", repurpose: "repurpose-v2", slides: "slides-v1" };
+export const VERSIONS = { hooks: "hooks-v2", plan: "plan-v2", repurpose: "repurpose-v2", slides: "slides-v1", posts: "posts-v1", parts: "parts-v1" };
 const RULES = `Rules that always apply:
 - You are working for a property agent. A wrong claim in an advert can get them into trouble.
 - Use only facts found in <said> or <facts>. Never invent or round numbers, prices, sizes, distances, awards, scarcity or results.
@@ -35,6 +35,7 @@ Give each hook a different type: question, claim, mistake, story, number, contra
 - "line": the number of the line in <said> whose moment should play behind it, or null if nothing fits.
 - "say": an optional line, 12 words or fewer, the agent could film later to open the video. Use "" if the footage works without it.
 - "why": one short sentence on why a buyer or seller would stop.
+Specific beats loud: name the area, the kind of owner or the exact detail when the material gives one. Never open with awards, sales figures or income.
 If the material is too thin for 5 honest hooks, write fewer and say what is missing in "warnings".
 
 Reply with only JSON: {"hooks":[{"type":"question","text":"","line":1,"say":"","why":""}],"warnings":[]}`;
@@ -96,3 +97,44 @@ Layouts: "cover" full photo, "photo" photo above words, "text" words only, "list
 Put facts the agent should add in "notes".
 
 Reply with only JSON: {"title":"","slides":[{"layout":"cover","kicker":"","head":"","body":"","photo":"C1","rows":[]}],"caption":"","notes":[]}`;
+
+/** A few weeks of posts. */
+export const planPostsPrompt = (m) => `Plan ${m.count} Instagram posts for a property agent, ${m.each} a week, in the order they should go out.
+
+${RULES}
+
+<facts>
+${clean(m.facts)}
+</facts>
+<audience>
+${clean(m.who) || "Not given."}
+</audience>
+<recent_posts>
+${m.recent.map(clean).join("\n") || "None."}
+</recent_posts>
+
+Use only these topics, and spread them out: ${m.pillars.map(([k, n]) => `"${k}" (${n})`).join(", ")}.
+What works for agents: naming one area or one kind of owner, stating one clear opinion, answering one real question, and showing one home properly. What people scroll past: award posters, income claims, sold stamps and greetings. Never plan those.
+- "hook": the opening line on screen, 9 words or fewer. Make every one different. Never repeat a recent post.
+- "format": "reel" for talking or a walkthrough, "post" for a swipe post, "story" for a poll or question. Mostly reels and swipe posts.
+- "film": what to film or photograph and the one point to make, in 2 short sentences the agent can act on.
+- If a post needs a fact, figure or client story that wasn't given, say what to find out in "film". Don't make it up. Client stories need the client's permission.
+
+Reply with only JSON: {"posts":[{"pillar":"${m.pillars[0][0]}","format":"reel","hook":"","film":""}],"notes":[]}`;
+
+/** One long video as a series. */
+export const partsPrompt = (m) => `Split one long talk by a property agent into a series of ${m.count} short vertical videos. Software carries out your plan exactly.
+
+${RULES}
+
+${material(m)}
+
+- Each part teaches one complete idea and makes sense to someone who sees only that part.
+- Keep the parts in the order things were said. Use each line once at most. Keep every step of an explanation, and never cut a condition or warning away from the advice it belongs to.
+- Break at a change of topic, never in the middle of a point.
+- "title": what the part teaches, 6 words or fewer. "hook": on-screen opening text, 9 words or fewer. "hookLine": the line that should play behind it, or null.
+- "caption": 2 or 3 short sentences ending in one clear next step.
+
+${SCENES}
+
+Reply with only JSON: {"parts":[{"title":"","hook":"","hookLine":1,"scenes":[],"caption":""}],"notes":[]}`;

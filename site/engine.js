@@ -76,7 +76,7 @@ export function countUp(text, k) {
 }
 /** *Stars* mark the big words in a mixed title. With no stars, the longest word is the big one. */
 export function mixWords(text) {
-  const list = text.trim().split(/\s+/).filter(Boolean); let big = list.map((w) => /^\*.+\*\W*$/.test(w));
+  const list = text.trim().split(/\s+/).filter(Boolean); let on = false, big = list.map((w) => { const was = on, n = (w.match(/\*/g) || []).length; if (n % 2) on = !on; return n > 0 || was; }); if (on) big = list.map((w) => /^\*.+\*\W*$/.test(w)); // *stars* can go round one word or several
   if (!big.includes(true) && list.length) { const top = list.reduce((m, w, i) => (w.length > list[m].length ? i : m), 0); big = list.map((_, i) => i === top); }
   return list.map((w, i) => ({ w: w.replace(/\*/g, ""), big: big[i] }));
 }
@@ -141,7 +141,7 @@ export function draw(ctx, p, scene, t, media, opt = {}) {
     }
     const x = l.x * W, left = l.align === "left" ? x : l.align === "right" ? x - tw : x - tw / 2, pad = boxed ? size * 0.32 : 0;
     if (boxed) pill(ctx, left - pad, top - pad * 0.6, tw + pad * 2, h + pad * 1.2, size * 0.16, "rgba(255,255,255,.93)");
-    if (l.tag) pill(ctx, left, top - size * 0.35, tw + size * 1.1, h + size * 0.7, 6, "#fff"), ctx.translate(size * 0.55, 0);
+    if (l.tag) pill(ctx, left - (l.align === "center" ? size * 0.55 : 0), top - size * 0.35, tw + size * 1.1, h + size * 0.7, 6, "#fff"), ctx.translate(l.align === "center" ? 0 : size * 0.55, 0);
     else shadow(size); ctx.fillStyle = ink(l);
     const each = l.anim === "pop" && !opt.still, hot = l.hot && cue;
     if (each || hot) { // one word at a time, so each can move or light up by itself
@@ -154,7 +154,7 @@ export function draw(ctx, p, scene, t, media, opt = {}) {
         } });
     } else { ctx.textAlign = l.align || "center"; lines.forEach((s, i) => ctx.fillText(s, x, top + lh * (i + 0.52))); }
     if (sub) { ctx.textAlign = l.align || "center"; ctx.font = `600 ${sub}px "Noto Sans SC", "Inter", sans-serif`; ctx.fillText(l.second, x, top + lines.length * lh + sub * 0.75); }
-    if (l.tag) ctx.translate(-size * 0.55, 0); plain(); ctx.globalAlpha = 1; boxes.push({ id: l.id, mid: mid / H, x: left - 24, y: top - 16, w: tw + 48, h: h + 32 });
+    if (l.tag && l.align !== "center") ctx.translate(-size * 0.55, 0); plain(); ctx.globalAlpha = 1; boxes.push({ id: l.id, mid: mid / H, x: left - 24, y: top - 16, w: tw + 48, h: h + 32 });
   };
   const drawFx = (l) => { const age = opt.still ? 99 : t - (l.delay || 0); if (age < 0) return; ctx.save(); const b = FX[l.role]({ ctx, W, H, u, p, st, l, age, t, dur: scene.dur, still: opt.still, ink: ink(l), shadow, plain, pic: (i) => opt.pic?.(l, i) }); ctx.restore(); if (b) boxes.push({ id: l.id, mid: l.y, x: b[0] - 16, y: b[1] - 16, w: b[2] + 32, h: b[3] + 32 }); };
   const one = (l) => { if (FX[l.role]) return drawFx(l); const it = items.find((x) => x.l === l); if (it) drawWords(it); };
