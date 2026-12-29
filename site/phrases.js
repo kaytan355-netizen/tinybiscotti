@@ -39,11 +39,13 @@ function welcomed(words) {
   }
   return out;
 }
+/** A number is never shown without the unit said right after it. */
+const MEASURE = /^(?:square (?:feet|foot|met(?:er|re)s?)|sq\.? ?(?:ft|m)|sqft|sqm|feet|met(?:er|re)s?|acres?|hectares?)\b/i;
 /** Every selling phrase in some captions: [{ from, to, level, kind, text }], where from and to count words from the start. */
 export function sellingWords(cues) {
   const words = cues.flatMap((c, i) => String(c[2]).split(/\s+/).filter(Boolean).map((w) => ({ w: bare(w), i }))), at = []; let text = ""; for (const x of words) { at.push(text.length); text += x.w + " "; }
   const index = (p) => { let k = at.findIndex((a) => a > p); return (k < 0 ? at.length : k) - 1; }, hits = [];
-  for (const { level, kind, re } of RULES) { re.lastIndex = 0; for (const m of text.matchAll(re)) { const said = m[0].trim(); if (!said) continue; const from = index(m.index), to = index(m.index + said.length - 1), before = words.slice(Math.max(0, from - 3), from).map((x) => x.w.toLowerCase()).join(" "); if (/\b(?:not|isn't|no|without|never|don't|doesn't|hasn't|aren't)(?: \w+)?$/.test(before) && !/\bnot (?:only|just)\b/.test(before)) continue; hits.push({ from, to, level, kind, text: words.slice(from, to + 1).map((x) => x.w).join(" ").replace(/[.,!?;:]+$/, ""), cue: words[from].i, last: words[to].i }); } }
+  for (const { level, kind, re } of RULES) { re.lastIndex = 0; for (const m of text.matchAll(re)) { const said = m[0].trim(); if (!said) continue; const from = index(m.index); let to = index(m.index + said.length - 1); while (to > from && /^(?:and|or|to)$/i.test(words[to].w)) to--; if (/\d[.,!?;:]*$/.test(words[to].w)) to += MEASURE.exec(words.slice(to + 1, to + 3).map((x) => x.w).join(" "))?.[0].split(" ").length || 0; const before = words.slice(Math.max(0, from - 3), from).map((x) => x.w.toLowerCase()).join(" "); if (/\b(?:not|isn't|no|without|never|don't|doesn't|hasn't|aren't)(?: \w+)?$/.test(before) && !/\bnot (?:only|just)\b/.test(before)) continue; hits.push({ from, to, level, kind, text: words.slice(from, to + 1).map((x) => x.w).join(" ").replace(/[.,!?;:]+$/, ""), cue: words[from].i, last: words[to].i }); } }
   for (const [from, to] of welcomed(words)) hits.push({ from, to, level: 4, kind: "place", name: true, text: words.slice(from, to + 1).map((x) => x.w).join(" ").replace(/[.,!?;:]+$/, "").replace(/['’]s$/, ""), cue: words[from].i, last: words[to].i });
   hits.sort((a, b) => b.level - a.level || b.to - b.from - (a.to - a.from) || a.from - b.from); const kept = []; for (const h of hits) if (!kept.some((k) => h.from <= k.to && h.to >= k.from)) kept.push(h); return kept.sort((a, b) => a.from - b.from);
 }

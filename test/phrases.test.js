@@ -1,5 +1,5 @@
 import test from "node:test"; import assert from "node:assert/strict";
-import { stressCues, sellingPart, claimNotes, isHype } from "../site/phrases.js"; import { FORMATS } from "../site/data.js";
+import { stressCues, sellingPart, claimNotes, isHype, sellingWords } from "../site/phrases.js"; import { FORMATS } from "../site/data.js";
 const one = (t) => stressCues([[0, 1, t]])[0][2];
 test("the part that sells is stressed, and nothing else", () => {
   for (const [a, b] of [["with full height glass windows", "with *full height* glass windows"], ["all four bedrooms are ensuite", "all four bedrooms are *ensuite*"], ["it has an on suite bathroom", "it has an *on suite bathroom*"], ["4.5 metre high ceilings", "*4.5 metre high ceilings*"], ["one point five million dollars", "*one point five million dollars*"], ["two thousand one hundred square feet of land", "*two thousand one hundred square feet of land*"], ["there's no west sun", "there's *no west sun*"], ["in District 19", "in *District 19*"], ["it's freehold", "it's *freehold*"], ["just 3 minutes walk to the MRT", "*just 3 minutes walk* to the MRT"], ["at $2,156 psf", "at *$2,156 psf*"], ["a high ceiling in the living room", "a *high ceiling* in the living room"]]) assert.equal(one(a), b);
@@ -17,3 +17,5 @@ test("the place after welcome to is stressed", () => {
   assert.deepEqual(stressCues([[0, 1, "Welcome to"], [1, 2, "Maple Gardens."]]).map((c) => c[2]), ["Welcome to", "*Maple Gardens.*"]);
   assert.deepEqual(stressCues([[0, 1, "Welcome to Maple"], [1, 2, "Gardens, freehold"]], true).map((c) => c[2]), ["Welcome to *Maple*", "*Gardens,* freehold"]);
 });
+
+test("a size keeps its unit", () => { for (const c of [[[0, 1, "With a land size of"], [1, 2, "3552 square feet"]], [[0, 1, "land size of 3552"], [1, 2, "square feet."]]]) assert.equal(sellingWords(c)[0].text, "land size of 3552 square feet"); assert.equal(sellingWords([[0, 1, "land size of 3552 and parking"]])[0].text, "land size of 3552"); });

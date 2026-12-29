@@ -26,7 +26,8 @@ function wording(role, hit, thought) {
   const said = thought.map((c) => unstar(c[2])).join(" "), low = said.toLowerCase(), k = low.indexOf(hit.text.toLowerCase()), clean = (t) => t.trim().replace(/[.,!?;:]+$/, ""), after = k < 0 ? [] : clean(said.slice(k + hit.text.length).split(/[.,!?;:]/)[0]).split(/\s+/).filter(Boolean).slice(0, 2), before = k < 0 ? [] : said.slice(0, k).split(/[.,!?;:]/).at(-1).trim().split(/\s+/).filter(Boolean).slice(-3);
   while (after.length && SMALL.test(after.at(-1))) after.pop(); const next = after.length && !SMALL.test(after[0]) ? after.join(" ") : "";
   if (role === "point") return [hit.text.toUpperCase(), next].filter(Boolean).join("\n"); if (role === "window") return [before.join(" "), hit.text.toUpperCase()].filter(Boolean).join("\n") + (before.length ? "" : "\n ");
-  if (role === "mix") return [before.join(" "), `*${hit.text}*`, next].filter(Boolean).join(" "); if (role === "stack") return [before.join(" "), `*${hit.text}*`, next].filter(Boolean).join("\n");
+  const figure = /^(.+ (?:of|to|is) )(\S*\d.*)$/i.exec(hit.text); // "land size of *3552 square feet*": the figure is the big part
+  if (role === "mix") return [before.join(" "), figure ? `${figure[1]}*${figure[2]}*` : `*${hit.text}*`, next].filter(Boolean).join(" "); if (role === "stack") return [before.join(" "), `*${hit.text}*`, next].filter(Boolean).join("\n");
   return ["crayon", "slide", "blink", "outline"].includes(role) ? hit.text.toUpperCase() : hit.text;
 }
 const setTime = (l, s, from, to, least) => { const at = r2(Math.min(Math.max(0, from), Math.max(0, s.dur - 0.5))), end = r2(Math.max(at + least, to)); if (at > 0.02) l.delay = at; else delete l.delay; if (end < s.dur - 0.05) l.until = end; else l.until = r2(s.dur - 0.02); delete l.path; };
