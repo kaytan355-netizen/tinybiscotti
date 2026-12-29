@@ -25,3 +25,11 @@ test("the presenter is centred and captions stay off the face", () => {
 test("people using the studio only ever see the name tinybiscotti", () => {
   const dir = new URL("../site/", import.meta.url); for (const f of fs.readdirSync(dir).filter((x) => /\.(js|html)$/.test(x))) for (const line of fs.readFileSync(new URL(f, dir), "utf8").split("\n")) { if (/^(\/\/|\/\*\*| \*)/.test(line)) continue; const shown = line.replace(/\s\/\/ .*$/, "").replace(/\/\*\* .*$/, "").replace(/console\.error\("Claude:"/g, ""); assert.ok(!/(?<![A-Za-z])Claude\b|claude\.ai/.test(shown), f + ": " + shown.match(/.{0,40}(Claude\b|claude\.ai).{0,30}/)?.[0]); }
 });
+
+test("an arrow follows the picture, waits for the right shot, and leaves with it", async () => {
+  const { slid, trackPath, along, tooTight } = await import("../site/moves.js"), W = 48, H = 80, pic = (ox, oy, seed) => Float32Array.from({ length: W * H }, (_, i) => { const x = (i % W) - ox, y = Math.floor(i / W) - oy; return 128 + 60 * Math.sin(x * 0.31 + seed) + 60 * Math.cos(y * 0.23 + x * 0.11 * seed); });
+  const m = slid(pic(0, 0, 1), pic(3, -2, 1), W, H); assert.ok(Math.abs(m.dx - 3) < 0.6 && Math.abs(m.dy + 2) < 0.6);
+  const shots = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map((i) => ({ t: i / 5, a: i < 2 ? pic(0, 0, 5) : pic((i - 2) * 2, 0, 1) })), r = trackPath(shots, W, H, { tx: 0.5, ty: 0.5, until: 1.8 });
+  assert.equal(r.delay, 0.4); assert.ok(Math.abs(r.path.at(-1)[1] - 14 / W) < 0.05); assert.deepEqual(along(r.path, 0), [0, 0]);
+  assert.ok(tooTight({ kind: "video", w: 1920, h: 1080 }, { w: 1080, h: 1920 })); assert.ok(!tooTight({ kind: "video", w: 1080, h: 1920 }, { w: 1080, h: 1920 }));
+});

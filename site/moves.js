@@ -30,11 +30,29 @@ export function moveAll(scenes, format) {
 export function setMove(s, motion) { const turn = s.motion === motion && ["across", "rise"].includes(motion) && !s.moveBack; if (turn) s.moveBack = true; else delete s.moveBack; s.motion = motion; s.moveBy = 0.16; }
 const mid = (a) => [...a].sort((x, y) => x - y)[a.length >> 1];
 /** The part of a clip to show, and where captions can go, for one scene. `spots` are the heads seen while it plays. */
-export function frameFor(spots, mw, mh, { w: W, h: H }) {
-  if (!spots.length || !mw) return null; const k = Math.max(W / mw, H / mh), wide = mw * k, tall = mh * k, spare = wide - W, focusX = spare > 1 ? clamp((mid(spots.map((p) => p.x)) * wide - W / 2) / spare, 0, 1) : 0.5;
+export function frameFor(spots, mw, mh, { w: W, h: H }, whole = false) {
+  if (!spots.length || !mw) return null; const k = (whole ? Math.min : Math.max)(W / mw, H / mh), wide = mw * k, tall = mh * k, spare = wide - W, focusX = spare > 1 ? clamp((mid(spots.map((p) => p.x)) * wide - W / 2) / spare, 0, 1) : 0.5;
   const down = (v) => ((H - tall) * 0.5 + v * tall) / H, top = down(Math.min(...spots.map((p) => p.top))), chin = down(Math.max(...spots.map((p) => p.chin))); return { focusX: +focusX.toFixed(3), top, chin };
 }
 /** Where to centre captions `half` tall each way: the usual place, else just under the chin, else above the head. */
 export function captionSpot(y, face, half = 0.06, low = 0.74) {
   if (!face || y - half > face.chin || y + half < face.top) return y; const under = face.chin + half + 0.01; if (under <= low) return +under.toFixed(3); const over = face.top - half - 0.02; return over > 0.42 ? +over.toFixed(3) : low;
 }
+/** True when filling the frame would cut away more than a fifth of a video. It is shown whole instead, so nobody is lost and nothing is enlarged for no reason. */
+export const tooTight = (m, f) => !!(m?.kind === "video" && m.w && m.h && f && Math.min(m.w / m.h / (f.w / f.h), (f.w / f.h) / (m.w / m.h)) < 0.8);
+/** How far the picture slid between two small grey pictures, and how different they still are afterwards. */
+export function slid(a, b, W, H, reach = 8) {
+  let best = [0, 0, Infinity]; const cost = (dx, dy) => { let n = 0, sum = 0; for (let y = reach; y < H - reach; y += 3) for (let x = reach; x < W - reach; x += 3) { sum += Math.abs(a[y * W + x] - b[(y + dy) * W + x + dx]); n++; } return sum / n; };
+  for (let dy = -reach; dy <= reach; dy++) for (let dx = -reach; dx <= reach; dx++) { const c = cost(dx, dy) + (Math.abs(dx) + Math.abs(dy)) * 0.02; if (c < best[2]) best = [dx, dy, c]; }
+  const [dx, dy, c] = best, fine = (m, p) => { const d = m + p - 2 * c; return d > 0 && Number.isFinite(d) ? Math.max(-0.5, Math.min(0.5, (m - p) / (2 * d))) : 0; };
+  return { dx: dx + (Math.abs(dx) < reach ? fine(cost(dx - 1, dy), cost(dx + 1, dy)) : 0), dy: dy + (Math.abs(dy) < reach ? fine(cost(dx, dy - 1), cost(dx, dy + 1)) : 0), diff: c };
+}
+/** Follows a point through some pictures. Gives when to show it, when to take it away, and where it goes: { delay, until, path: [[t, dx, dy]] }. */
+export function trackPath(shots, W, H, l) {
+  if (shots.length < 2) return {}; const moves = shots.slice(1).map((s, i) => slid(shots[i].a, s.a, W, H)), runs = [[0]]; moves.forEach((m, i) => (m.diff > 24 ? runs.push([i + 1]) : runs.at(-1).push(i + 1)));
+  const last = l.until ?? shots.at(-1).t, len = (r) => Math.min(last, shots[r.at(-1)].t) - shots[r[0]].t, run = runs.reduce((a, b) => (len(b) > len(a) + 0.05 ? b : a)), start = shots[run[0]].t, cut = run.at(-1) < shots.length - 1 ? shots[run.at(-1)].t : Infinity;
+  let x = 0, y = 0, until = Math.min(cut, Math.max(last, start + 1.2)); const path = [[start, 0, 0]]; for (const i of run.slice(1)) { x += moves[i - 1].dx / W; y += moves[i - 1].dy / H; const at = (l.tx ?? 0.5) + x, down = (l.ty ?? 0.5) + y; if (at < 0.02 || at > 0.98 || down < -0.15 || down > 1) { until = Math.min(until, shots[i].t); break; } path.push([+shots[i].t.toFixed(2), +x.toFixed(4), +y.toFixed(4)]); }
+  return { delay: +start.toFixed(2), until: +until.toFixed(2), path };
+}
+/** Where the followed point has got to at one moment. */
+export function along(path, t) { if (!path?.length) return [0, 0]; const i = path.findIndex((p) => p[0] >= t); if (i < 0) return path.at(-1).slice(1); if (!i) return path[0].slice(1); const a = path[i - 1], b = path[i], k = (t - a[0]) / (b[0] - a[0] || 1); return [a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k]; }

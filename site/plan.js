@@ -1,6 +1,6 @@
 // Turns Claude's edit plan into scenes. Nothing here trusts the plan: every line number, clip and time is checked
 // against what is really in the project, and anything that doesn't exist is dropped and reported.
-import { pickMove, photoOf } from "./moves.js";
+import { pickMove, photoOf, tooTight } from "./moves.js"; import { FORMATS } from "./data.js";
 import { momentLayers, starCues, numbersIn, findSaid, unstar, SKETCH, SHOWS } from "./motion.js";
 const round = (n) => +n.toFixed(2);
 export const HOOK_MAX = 4;
@@ -10,7 +10,7 @@ export const EDITS = [
   { id: "presenter-v1", look: "showtime", name: "Presenter tour", about: "Words, numbers and pictures land as they're said.", gap: 0.45, maxScene: 4, zoom: true, enter: "whip", moves: ["cut", "whip", "rush", "wipe"], kinetic: true, cap: 100, rules: ["Open with the presenter, then change what is on screen every 2 to 4 seconds", "Cut to b-roll the moment a room or feature is named, then back to the presenter", "Use \"whip\" or \"rush\" when the place changes, and a plain cut inside a room", "Give every named place, big number and possible use a moment"] },
   { id: "rooms-v1", look: "roombyroom", name: "Room by room", about: "Each room's name types itself on. The price waits until the end.", gap: 0.6, maxScene: 7, zoom: false, enter: "cut", moves: ["cut", "flash", "rush"], kinetic: true, quiet: true, cap: 90, rules: ["Open with a \"stack\" that makes a promise the video keeps, such as \"this is\", \"what you get\", \"near the park\"", "Follow the natural path through the home, one room after another", "Give each room or feature a \"label\" the moment it is named, and cut to it", "Stress few words, only the ones that change a buyer's mind", "If the facts give a price, hold it back and end on a \"stack\" with it. If they don't, end on the best view and leave the price out"] },
   { id: "show-v1", look: "showtell", name: "Show and tell", about: "Photos, lists and handwriting pop up around you as you talk.", gap: 0.6, maxScene: 7, zoom: false, enter: "cut", moves: ["cut", "flash"], kinetic: true, quiet: true, cap: 94, rules: ["Keep the presenter on screen talking. The props around them do the showing", "Give almost every sentence one prop, the moment it is said, and never the same prop twice in a row", "Open with a \"wall\" or a \"stack\"", "Use \"mono\" on the old problem, then bring the colour back with the answer", "Use \"window\" at most once"] },
-  { id: "clean-explainer-v1", name: "Clean explainer", about: "Calm and clear. Slow zooms, few effects.", gap: 0.6, maxScene: 5, zoom: true, enter: "cut", moves: ["cut", "fade", "slide", "wipe"], cap: 92, rules: ["Keep one idea per scene", "Use b-roll for about a quarter of the video", "End on the call to action"] },
+  { id: "clean-explainer-v1", name: "Clean explainer", about: "Calm and clear. Clean cuts, few effects.", gap: 0.6, maxScene: 5, zoom: true, enter: "cut", moves: ["cut", "fade", "slide", "wipe"], cap: 92, rules: ["Keep one idea per scene", "Use b-roll for about a quarter of the video", "End on the call to action"] },
   { id: "quick-tour-v1", name: "Quick tour", about: "Fast cuts and big captions, for new listings.", gap: 0.35, maxScene: 3, zoom: false, enter: "zoom", moves: ["cut", "zoom", "slide", "push", "flash", "wipe"], hot: true, cap: 108, rules: ["Prefer short, punchy lines and cut anything slow", "Show the strongest room first, then a natural path through the home", "Use b-roll for about half of the video"] },
   { id: "storyteller-v1", name: "Storyteller", about: "Slower and personal, for client stories.", gap: 1, maxScene: 7, zoom: true, enter: "fade", moves: ["cut", "fade", "wipe"], cap: 88, rules: ["Keep the story in the order it was told", "Keep natural pauses", "Use b-roll only where it shows what is being described"] },
 ];
@@ -92,7 +92,7 @@ export function buildScenes(checked, { lines, clips, style, uid, format = "reel"
         out.cover = { media: s.cover, start: video ? round(at) : 0 }; from.set(s.cover.id, at + out.dur);
       }
     } else { out.dur = s.dur; if (s.media) { out.media = s.media; out.start = s.start; out.volume = 0; } else out.backdrop = "window"; }
-    if (photoOf(out) && format !== "post") { Object.assign(out, pickMove(photoOf(out), lastMove, Math.max(0, Object.values(EDITS).indexOf(style)))); lastMove = out; } else if (style.zoom && format !== "post" && (out.dur > style.maxScene || i % 2 === 0)) out.motion = i % 4 < 2 ? "in" : "out";
+    if (photoOf(out) && format !== "post") { Object.assign(out, pickMove(photoOf(out), lastMove, Math.max(0, Object.values(EDITS).indexOf(style)))); lastMove = out; } if (tooTight(out.media, FORMATS[format])) { out.fit = "whole"; out.soft = true; } // video is never zoomed by itself: it costs sharpness and pushes people out of the picture
     out.dim = s.text && out.media ? 0.2 : 0; out.layers = layers.map((l) => ({ ...l, id: uid() })); return out;
   });
 }

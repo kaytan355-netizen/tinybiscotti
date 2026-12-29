@@ -1,6 +1,6 @@
 // What Claude is asked. Change one prompt at a time, raise its version, and run `npm test`.
 import { SKETCH } from "./motion.js";
-export const VERSIONS = { hooks: "hooks-v3", plan: "plan-v6", repurpose: "repurpose-v2", slides: "slides-v1", posts: "posts-v2", parts: "parts-v1", change: "change-v4" };
+export const VERSIONS = { hooks: "hooks-v3", plan: "plan-v7", repurpose: "repurpose-v2", slides: "slides-v1", posts: "posts-v2", parts: "parts-v1", change: "change-v5" };
 const RULES = `Rules that always apply:
 - You are working for a property agent. A wrong claim in an advert can get them into trouble.
 - Use only facts found in <said> or <facts>. Never invent or round numbers, prices, sizes, distances, awards, scarcity or results.
@@ -27,7 +27,7 @@ const SCENES = `Each scene is one of:
 "text" is optional on-screen text, 8 words or fewer. Leave it "" when the captions already say it.
 "effect" is optional and sets how that text moves: "big" mixes large and small words (put *stars* round the word to make large), "search" types it into a search bar, "pin" drops a map pin with it (only for a place that was named), "count" counts up to a number in it (only a number that was given). Use at most three in a video, never the same one twice running.
 "move" is optional and sets how the scene starts: "cut", "fade", "zoom", "slide", "push", "flash", "whip" (a fast sideways blur), "rush" (a fast blur forwards) or "wipe". Mostly cut. Use "wipe" only between a before and an after.
-Drop filler, repeats and false starts. Never join lines so that the meaning changes. Never put a cover over a line that asks the viewer to look at what is on screen.`;
+Drop filler, repeats and false starts. Never join lines so that the meaning changes. Never put a cover over a line that asks the viewer to look at what is on screen. Keep the presenter in the picture. A cover hides them, so use one only when they name a room or place that the footage doesn't show, never on the first or last line, and show photos beside them instead ("glass", "orbit", "wall", "band").`;
 
 const MOMENTS = `This style adds two things to speech scenes:
 - "strong": up to 4 short phrases, copied exactly from the lines, to stress. They turn bigger and change colour. Pick what matters to a buyer: a place, a number, a feature. Not filler words.
@@ -51,6 +51,9 @@ const PROPS_GUIDE = `More things a moment can show. Pictures are named by clip: 
   {"say":"three things","show":"points","title":"Before you buy","items":[{"text":"Check the light"},{"text":"Walk the area"}]}: 2 to 5 handwritten points, from what the presenter says.
   {"say":"get ready","show":"ticks","title":"Viewing day","items":[{"text":"Lights on"},{"text":"Windows open"}]}: 2 to 5 jobs that get crossed off.
   {"say":"a normal day","show":"window","text":"a normal day in a","big":"QUIET STREET"}: the video shrinks into a small window with these words round it.
+  {"say":"here is what you get","show":"glass","items":[{"text":"3 bedrooms"},{"text":"High floor"},{"clip":"C2"}]}: 2 to 6 small glass panes beside the presenter's head, each 3 words or fewer, plus up to 2 pictures. Only facts from the lines or the facts.
+  {"say":"comment viewing","show":"comment","text":"VIEWING","title":"Sent you the details"}: a comment box that types the word. Only when the presenter asks people to comment a word, and it must be that word.
+  {"say":"full height glass windows","show":"point","big":"full height","arrow":[0.7,0.1],"to":[0.7,0.6]}: an arrow drawn onto the thing itself, with the words in colour beside it. It goes when the words end. Use it whenever the presenter names a feature the footage shows. "big" is the part of the words that sells it, copied exactly: the size, height, number or quality ("full height"), not the plain noun ("windows"). "arrow" is where the thing is, as [across, down] from 0 to 1. For a height, width or length add "to", the other end, so the arrow measures it. Leave the moment out if you can't see where the thing is.
   {"say":"it was so dark","show":"mono"}: black and white while the old problem is described.`;
 
 export const hooksPrompt = (m) => `Write 5 opening hooks for a short video by a property agent. The hook is the on-screen text in the first 3 seconds that makes someone stop scrolling.
