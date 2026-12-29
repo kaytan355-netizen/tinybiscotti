@@ -1,0 +1,15 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<title>My studio</title>
+<meta name="claude:search" content="A content studio for editing videos, reels, stories and posts and planning when to post them. Pick a template, add clips, turn speech into timed captions, change the words, fonts, colours and style, then save the finished video. Has a hook vault of openings from breakout social posts, and a monthly posting timetable with reminders. Similar to a simple CapCut or Canva with a content calendar.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700&family=Archivo+Black&family=Bebas+Neue&family=Caveat:wght@700&family=Cormorant+Garamond:ital,wght@0,700;1,700&family=DM+Serif+Display:ital@0;1&family=Instrument+Serif:ital@0;1&family=Inter:ital,wght@0,600;0,700;0,800;1,700&family=Lora:ital,wght@0,700;1,700&family=Montserrat:ital,wght@0,600;0,700;0,800;1,700&family=Noto+Sans+SC:wght@600;700&family=Noto+Serif+SC:wght@700&family=Playfair+Display:ital,wght@0,700;1,700&family=Poppins:ital,wght@0,500;0,700;1,700&family=Space+Grotesk:wght@700&display=swap">
+<link rel="stylesheet" href="style.css">
+</head><body>
+<header><b>Studio</b><nav aria-label="Pages"><a href="#projects">Projects</a><a href="#hooks">Hook vault</a><a href="#timetable">Timetable</a><a href="#brand">My brand</a></nav><span id="saved" role="status"></span><claude-share></claude-share></header>
+<div id="due" role="alert"></div>
+<main id="main"><p class="wait">Opening your studio</p></main>
+<input type="file" id="files" accept="video/*,image/*" multiple hidden><input type="file" id="musicfile" accept="audio/*" hidden>
+<dialog id="dlg"></dialog><div id="toast" role="status"></div>
+<script type="module" src="app.js"></script>
+</body></html>

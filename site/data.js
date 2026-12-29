@@ -1,0 +1,58 @@
+// Everything Kayleen can choose from. Add a font, style or template here and it appears on the site.
+export const FORMATS = {
+  reel: { name: "Reel", w: 1080, h: 1920, safe: true },
+  story: { name: "Story", w: 1080, h: 1920, safe: true },
+  post: { name: "Post", w: 1080, h: 1350 },
+  video: { name: "Video", w: 1920, h: 1080 },
+};
+export const PLATFORMS = ["Instagram", "TikTok", "YouTube", "Facebook", "LinkedIn", "Xiaohongshu"];
+
+// All from Google Fonts, which are open licence and fine for commercial work.
+export const FONTS = ["Inter", "Poppins", "Montserrat", "Archivo Black", "Bebas Neue", "Space Grotesk", "Playfair Display", "Instrument Serif", "DM Serif Display", "Cormorant Garamond", "Lora", "Caveat", "Noto Sans SC", "Noto Serif SC"];
+
+const st = (id, name, head, headWeight, italic, body, bodyWeight, text, accent, bgA, bgB, box = false) =>
+  ({ id, name, head, headWeight, italic, body, bodyWeight, text, accent, bgA, bgB, box, shadow: !box });
+export const STYLES = [
+  st("editorial", "Editorial", "Playfair Display", 700, true, "Inter", 700, "#ffffff", "#ffd48a", "#b98f73", "#5d4037"),
+  st("clean", "Clean", "Inter", 800, false, "Inter", 600, "#ffffff", "#ffffff", "#8fa7a3", "#3c5552"),
+  st("soft", "Soft", "Instrument Serif", 400, true, "Poppins", 500, "#fffaf5", "#ffc9d2", "#d9a5a0", "#8f5b62"),
+  st("bold", "Bold", "Archivo Black", 400, false, "Montserrat", 700, "#ffffff", "#ffe14d", "#e4572e", "#8c1f28"),
+  st("poster", "Poster", "Bebas Neue", 400, false, "Montserrat", 600, "#ffffff", "#9ef0d0", "#2f6f73", "#12343b"),
+  st("handmade", "Handmade", "Caveat", 700, false, "Poppins", 500, "#fffdf6", "#ffe08a", "#7c9a72", "#3f5a42"),
+  st("label", "Label", "Montserrat", 800, false, "Montserrat", 600, "#2a1218", "#d61f5c", "#f3c8bd", "#d98f87", true),
+];
+
+// stack: these words sit under each other and make room when one wraps. Dragging one sets them all free.
+// role: small, key (the big word) or caption. x and y are fractions of the frame; y is the middle of the text.
+const T = (role, text, y, more = {}) => ({ role, text, x: 0.5, y, align: "center", anim: role === "caption" ? "words" : "rise", stack: role !== "caption", ...more });
+const S = (dur, backdrop, layers) => ({ dur, backdrop, layers });
+export const TEMPLATES = [
+  { id: "talk", name: "Talking to camera", format: "reel", style: "editorial", scenes: [
+    S(4, "window", [T("small", "three things I", 0.24), T("key", "wish I knew", 0.31, { delay: 0.3 }), T("small", "before I started", 0.385, { delay: 0.7 })]),
+    S(8, "window", [T("caption", "type what you say here\nand each line\nshows on its own", 0.62)]),
+    S(3, "plain", [T("key", "save this", 0.42), T("small", "for later", 0.5)])] },
+  { id: "tour", name: "Show and tell", format: "reel", style: "clean", scenes: [
+    S(3, "arch", [T("small", "come and see", 0.27), T("key", "this place", 0.34)]),
+    S(4, "window", [T("caption", "start with the\nbest part", 0.62)]),
+    S(4, "sun", [T("caption", "then show\none more detail", 0.62)]),
+    S(3, "plain", [T("key", "message me", 0.42), T("small", "to find out more", 0.5)])] },
+  { id: "tips", name: "Three quick tips", format: "reel", style: "bold", scenes: [
+    S(3, "sun", [T("key", "3 quick tips", 0.32), T("small", "for your topic", 0.42)]),
+    ...["First tip", "Second tip", "Third tip"].map((t) => S(4, "plain", [T("key", t, 0.3), T("caption", "explain it\nin one line", 0.62)]))] },
+  { id: "day", name: "A day in my life", format: "reel", style: "soft", scenes: [
+    S(3, "sun", [T("small", "a day in", 0.27), T("key", "my life", 0.34)]),
+    ...["morning", "afternoon", "evening"].map((t, i) => S(3, ["window", "arch", "sun"][i], [T("key", t, 0.62, { size: 120 })]))] },
+  { id: "news", name: "Announcement", format: "story", style: "poster", scenes: [
+    S(5, "arch", [T("small", "it's here", 0.3), T("key", "Big news", 0.38), T("small", "add the date and details", 0.48)])] },
+  { id: "ask", name: "Question story", format: "story", style: "label", scenes: [
+    S(5, "sun", [T("key", "This or that?", 0.34), T("small", "tell me which one", 0.44)])] },
+  { id: "quote", name: "Quote post", format: "post", style: "handmade", scenes: [
+    S(5, "plain", [T("key", "Say one thing people will remember", 0.46), T("small", "your name", 0.76, { stack: false })])] },
+  { id: "carousel", name: "Swipe post", format: "post", style: "editorial", scenes: [
+    S(3, "window", [T("key", "How I plan a week", 0.42), T("small", "swipe", 0.72, { stack: false })]),
+    ...["Pick one topic", "Film it all at once", "Schedule the lot"].map((t) => S(3, "plain", [T("key", t, 0.45, { size: 130 })]))] },
+  { id: "wide", name: "Video intro", format: "video", style: "clean", scenes: [
+    S(5, "window", [T("small", "in this video", 0.38), T("key", "Your title", 0.52)]),
+    S(10, "plain", [T("caption", "type what you say here\none line at a time", 0.84)])] },
+];
+export const ROLE_SIZE = { small: 76, key: 176, caption: 84 };
